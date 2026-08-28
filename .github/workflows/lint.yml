@@ -1,0 +1,98 @@
+name: Lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  syntax:
+    name: Syntax Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          allow-prereleases: true
+      - name: Compile all modules
+        run: python -m py_compile src/claude_magic_link/*.py
+      - name: Import check
+        run: |
+          python -c "import claude_magic_link; print('OK: ' + claude_magic_link.__version__)"
+        env:
+          PYTHONPATH: src
+      - name: CLI responds
+        run: python -m claude_magic_link --version
+        env:
+          PYTHONPATH: src
+
+  version:
+    name: Version Consistency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: pyproject.toml == __init__.py
+        run: |
+          V_PYPROJECT=$(grep -m1 'version' pyproject.toml | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+          V_INIT=$(grep '__version__' src/claude_magic_link/__init__.py | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+          echo "pyproject.toml: $V_PYPROJECT"
+          echo "__init__.py:    $V_INIT"
+          [ "$V_PYPROJECT" = "$V_INIT" ] || { echo "::error::Version mismatch"; exit 1; }
+
+  links:
+    name: Markdown Links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check relative links
+        run: |
+          python3 -c "
+          import re, os, glob, sys
+          bad = []
+          for f in glob.glob('*.md') + glob.glob('**/*.md', recursive=True):
+              base = os.path.dirname(f)
+              for m in re.finditer(r'\[[^\]]*\]\(([^)#\s]+)\)', open(f).read()):
+                  t = m.group(1)
+                  if t.startswith(('http', 'mailto:')):
+                      continue
+                  if not os.path.exists(os.path.normpath(os.path.join(base, t))):
+                      bad.append((f, t))
+          if bad:
+              for f, t in bad:
+                  print(f'::error file={f}::Broken link: {t}')
+              sys.exit(1)
+          print('All relative links OK')
+          "
+
+  changelog:
+    name: Changelog Links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every version has a link definition
+        run: |
+          if [ ! -f CHANGELOG.md ]; then
+            echo "No CHANGELOG.md yet, skipping"
+            exit 0
+          fi
+          FAIL=0
+          for v in $(grep -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' CHANGELOG.md | tr -d '#[] '); do
+            if ! grep -q "^\[$v\]:" CHANGELOG.md; then
+              echo "::error file=CHANGELOG.md::Missing link definition for $v"
+              FAIL=1
+            fi
+          done
+          exit $FAIL
+
+  gitleaks:
+    name: Secrets Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

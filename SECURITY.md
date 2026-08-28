@@ -1,0 +1,79 @@
+# Security Policy
+
+## Reporting a Vulnerability
+
+If you discover a security vulnerability, please report it responsibly:
+
+1. **Do NOT** open a public issue
+2. **Use GitHub Security Advisories**: Navigate to the [Security tab](https://github.com/fidpa/claude-magic-link/security/advisories) and click "Report a vulnerability"
+3. **Provide details**:
+   - Description of the vulnerability
+   - Steps to reproduce
+   - Potential impact
+   - Suggested fix (if available)
+
+## Response Timeline
+
+- **Initial Response**: Within 72 hours
+- **Status Update**: Within 7 days
+- **Fix Timeline**: Depends on severity (critical issues prioritized)
+
+## Supported Versions
+
+| Version | Supported          |
+| ------- | ------------------ |
+| 0.x.x   | :white_check_mark: |
+
+---
+
+# Security Model
+
+A tool that auto-opens login links from email is a sensitive component. claude-magic-link applies defense-in-depth with the following checks. **All checks must pass** for a link to be opened; a single failure rejects the mail silently.
+
+## Check 1: Sender Domain
+
+Only mails from `mail.anthropic.com` (configurable) are considered. Mails from any other domain are ignored.
+
+## Check 2: Link Validation
+
+The extracted link must:
+- Use HTTPS (not HTTP or other schemes)
+- Point to exactly `claude.ai` (not a subdomain like `evil.claude.ai`)
+- Have the path `/magic-link` (not `/magic-link-phishing`)
+
+## Check 3: Recipient Matching
+
+The `To` header address must match the base64-encoded email address embedded in the magic link's URL fragment. This prevents a forwarded or redirected mail from opening a link intended for someone else.
+
+## Check 4: DMARC/DKIM Verification
+
+When `trusted_authserv_suffix` is configured, the tool verifies the `Authentication-Results` headers:
+- Only headers from your mail provider's MTA are trusted (matched by authserv-id suffix)
+- DMARC or DKIM must pass for the sender domain
+- Any DMARC failure rejects the mail
+
+This prevents spoofed `From` headers from tricking the tool. The `From` header alone is trivially forgeable; DMARC/DKIM (RFC 7489) proves the actual origin.
+
+**Note**: Headers injected by the sender themselves are ignored because only headers matching your provider's authserv-id are evaluated.
+
+## Check 5: Size Limit
+
+Mails larger than 512 KB are skipped. Anthropic's transactional mails are ~20-40 KB. This limits the attack surface from crafted oversized mails.
+
+## Check 6: Age Limit
+
+Only mails younger than the configured `max_age_minutes` (default: 10) are processed. Expired magic links are worthless and processing them wastes resources.
+
+## What This Does NOT Protect Against
+
+- **Compromised IMAP credentials**: If an attacker has your IMAP password, they can read the magic link themselves
+- **Compromised mail server**: If the mail server itself is compromised, all bets are off
+- **Local machine access**: Someone with access to your machine can read the state file or intercept the browser launch
+- **Man-in-the-middle on IMAP**: Use TLS (port 993) and verify your provider's certificate
+
+## Recommendations
+
+1. **Use app-specific passwords** for the IMAP connection where your provider supports them
+2. **Configure `trusted_authserv_suffix`** for DMARC/DKIM verification
+3. **Use environment variables** for passwords, not inline config values
+4. **Keep the config file permissions tight**: `chmod 600 config.toml`

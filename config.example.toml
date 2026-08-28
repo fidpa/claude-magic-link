@@ -1,0 +1,64 @@
+# claude-magic-link configuration
+# Copy this file to the platform-specific config location:
+#   macOS:  ~/Library/Application Support/claude-magic-link/config.toml
+#   Linux:  ~/.config/claude-magic-link/config.toml
+# Or pass --config /path/to/config.toml
+
+# ── IMAP Server ──────────────────────────────────────────────────────
+[imap]
+host = "imap.example.com"
+port = 993
+
+# ── Accounts ─────────────────────────────────────────────────────────
+# One [[accounts]] block per mailbox to watch.
+# Each account maps an email address to a browser.
+
+[[accounts]]
+email = "you@example.com"
+
+# Password: use an environment variable (recommended) ...
+password_env = "CLAUDE_MAGIC_LINK_PASSWORD"
+# ... or set it inline (not recommended for shared machines):
+# password = "your-password-here"
+
+# Browser to open the magic link in:
+#   "default"              system default browser
+#   "com.google.Chrome"    macOS bundle ID
+#   "com.microsoft.edgemac"  macOS Edge
+#   "org.mozilla.firefox"  macOS Firefox
+#   "google-chrome"        Linux command name
+#   "firefox"              Linux command name
+browser = "default"
+
+# Additional accounts (optional):
+# [[accounts]]
+# email = "work@example.com"
+# password_env = "CLAUDE_MAGIC_LINK_PASSWORD_WORK"
+# browser = "com.google.Chrome"
+
+# ── Security ─────────────────────────────────────────────────────────
+[security]
+# Trusted sender domains (default: mail.anthropic.com)
+# trusted_sender_domains = ["mail.anthropic.com"]
+
+# Allowed link host and path (defaults match Claude.ai)
+# allowed_link_host = "claude.ai"
+# allowed_link_path = "/magic-link"
+
+# DMARC/DKIM verification (recommended).
+# Set this to the authserv-id suffix of your mail provider's incoming
+# MTA. Only Authentication-Results headers from this system are trusted.
+# Leave empty to skip verification (less secure but works with any provider).
+# Example: "mailhosting.example.com"
+trusted_authserv_suffix = ""
+
+# ── General ──────────────────────────────────────────────────────────
+[general]
+# Magic links expire after 10 minutes
+max_age_minutes = 10
+
+# IDLE cycle duration in seconds (how often to check for stop signal)
+idle_duration = 30
+
+# Log level: DEBUG, INFO, WARNING, ERROR
+log_level = "INFO"
