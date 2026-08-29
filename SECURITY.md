@@ -34,35 +34,39 @@ A tool that auto-opens login links from email is a sensitive component. claude-m
 
 Only mails from `mail.anthropic.com` (configurable) are considered. Mails from any other domain are ignored.
 
-## Check 2: Link Validation
+## Check 2: HTTPS
 
-The extracted link must:
-- Use HTTPS (not HTTP or other schemes)
-- Point to exactly `claude.ai` (not a subdomain like `evil.claude.ai`)
-- Have the path `/magic-link` (not `/magic-link-phishing`)
+The extracted link must use HTTPS, not HTTP or any other scheme.
 
-## Check 3: Recipient Matching
+## Check 3: Exact Host
+
+The link must point to exactly `claude.ai`, not a subdomain like `evil.claude.ai` and not a lookalike like `claude.ai.evil.com`.
+
+## Check 4: Exact Path
+
+The link path must be `/magic-link`, not `/magic-link-phishing` or a traversal variant.
+
+## Check 5: Recipient Matching
 
 The `To` header address must match the base64-encoded email address embedded in the magic link's URL fragment. This prevents a forwarded or redirected mail from opening a link intended for someone else.
 
-## Check 4: DMARC/DKIM Verification
+## Check 6: DMARC/DKIM Verification
 
 When `trusted_authserv_suffix` is configured, the tool verifies the `Authentication-Results` headers:
 - Only headers from your mail provider's MTA are trusted (matched by authserv-id suffix)
-- DMARC or DKIM must pass for the sender domain
+- DMARC or DKIM must pass for the sender domain, compared token-exact (a lookalike domain such as `mail.anthropic.com.evil.com` does not pass)
 - Any DMARC failure rejects the mail
 
 This prevents spoofed `From` headers from tricking the tool. The `From` header alone is trivially forgeable; DMARC/DKIM (RFC 7489) proves the actual origin.
 
 **Note**: Headers injected by the sender themselves are ignored because only headers matching your provider's authserv-id are evaluated.
 
-## Check 5: Size Limit
+## Hardening Limits
 
-Mails larger than 512 KB are skipped. Anthropic's transactional mails are ~20-40 KB. This limits the attack surface from crafted oversized mails.
+On top of the six checks, two limits shrink the attack surface:
 
-## Check 6: Age Limit
-
-Only mails younger than the configured `max_age_minutes` (default: 10) are processed. Expired magic links are worthless and processing them wastes resources.
+- **Size**: Mails larger than 512 KB are skipped. Anthropic's transactional mails are ~20-40 KB.
+- **Age**: Only mails younger than the configured `max_age_minutes` (default: 10) are processed; the age comes from the server-side `INTERNALDATE`, not the forgeable `Date` header. Expired magic links are worthless and processing them wastes resources.
 
 ## What This Does NOT Protect Against
 

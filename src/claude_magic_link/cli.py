@@ -268,7 +268,8 @@ def positive_int(value: str) -> int:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog='claude-magic-link',
-        description='Auto-open Claude.ai magic links from your inbox',
+        description='Log in to Claude.ai without touching your inbox: '
+                    'magic links auto-open via IMAP IDLE',
     )
     parser.add_argument(
         '--config', '-c',

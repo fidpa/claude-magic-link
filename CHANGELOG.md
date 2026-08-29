@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-08-29
+
+### Changed
+- Tagline in README, package metadata, and CLI help now leads with the
+  effect ("Log in to Claude.ai without touching your inbox") instead of
+  the mechanism; the old wording read as if the inbox still had to be
+  opened
+- README Quick Start now works from a pipx install: the configure step
+  shows a minimal inline config instead of pointing at a file that only
+  exists in a clone, and adds the `chmod 600` step
+- README: PyPI and CI badges, example log output, a file-locations table
+  (config, state, log, lock), a forwarding FAQ entry, and notes on
+  reject notifications and the browser value semantics
+- `SECURITY.md` and README now count the same six checks (sender, HTTPS,
+  exact host, exact path, recipient match, DMARC/DKIM); the size and age
+  limits are documented as hardening limits on top, not as checks
+
 ## [0.3.0] - 2026-08-29
 
 ### Added
@@ -85,7 +102,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **LaunchAgent and systemd examples** in README
 - **Security documentation** (SECURITY.md) with threat model and recommendations
 
-[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/fidpa/claude-magic-link/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/fidpa/claude-magic-link/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/fidpa/claude-magic-link/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/fidpa/claude-magic-link/releases/tag/v0.1.0

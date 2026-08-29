@@ -1,3 +1,6 @@
-"""Auto-open Claude.ai magic links from your inbox via IMAP IDLE."""
+"""Log in to Claude.ai without touching your inbox.
 
-__version__ = "0.3.0"
+Magic links auto-open in the right browser via IMAP IDLE.
+"""
+
+__version__ = "0.3.1"

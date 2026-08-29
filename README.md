@@ -1,16 +1,23 @@
 # Claude Magic Link
 
+[![PyPI](https://img.shields.io/pypi/v/claude-magic-link)](https://pypi.org/project/claude-magic-link/)
+[![CI](https://github.com/fidpa/claude-magic-link/actions/workflows/lint.yml/badge.svg)](https://github.com/fidpa/claude-magic-link/actions/workflows/lint.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.14%2B-blue?logo=python)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)]()
 [![No Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)]()
 ![Last Commit](https://img.shields.io/github/last-commit/fidpa/claude-magic-link)
 
-Auto-open Claude.ai magic links from your inbox.
+Log in to Claude.ai without touching your inbox.
 
 **The problem**: Claude.ai uses passwordless "magic link" authentication. Every login sends an email, you open it, find the link, click it, confirm. With multiple accounts this gets tedious fast.
 
 **The solution**: claude-magic-link watches your IMAP mailbox via IDLE (push-based, near-instant) and opens the magic link in the right browser automatically. You just confirm in the browser.
+
+```
+2026-08-29 09:41:03 [INFO] [imap:you@example.com] Connected, listening via IDLE
+2026-08-29 09:41:07 [INFO] [imap:you@example.com] Opened link for you@example.com in com.google.Chrome (3s old)
+```
 
 ## Features
 
@@ -37,6 +44,7 @@ Auto-open Claude.ai magic links from your inbox.
 ```bash
 # From PyPI
 pipx install claude-magic-link
+# Later: pipx upgrade claude-magic-link
 
 # Or from source
 git clone https://github.com/fidpa/claude-magic-link.git
@@ -46,25 +54,45 @@ pip install .
 
 ### Configure
 
+Create the config at the platform-specific location and keep it private:
+
 ```bash
-# Copy the example config to the platform-specific location
 # macOS:
 mkdir -p ~/Library/Application\ Support/claude-magic-link
-cp config.example.toml ~/Library/Application\ Support/claude-magic-link/config.toml
+$EDITOR ~/Library/Application\ Support/claude-magic-link/config.toml
+chmod 600 ~/Library/Application\ Support/claude-magic-link/config.toml
 
 # Linux:
 mkdir -p ~/.config/claude-magic-link
-cp config.example.toml ~/.config/claude-magic-link/config.toml
-
-# Edit the config
-$EDITOR ~/Library/Application\ Support/claude-magic-link/config.toml  # macOS
-$EDITOR ~/.config/claude-magic-link/config.toml                       # Linux
+$EDITOR ~/.config/claude-magic-link/config.toml
+chmod 600 ~/.config/claude-magic-link/config.toml
 ```
 
-Set your IMAP password as an environment variable:
+A minimal config:
+
+```toml
+[imap]
+host = "imap.example.com"
+
+[[accounts]]
+email = "you@example.com"
+password_env = "CLAUDE_MAGIC_LINK_PASSWORD"
+browser = "default"
+```
+
+Then provide the password -- as an environment variable for a quick start, or
+via `password_cmd` (keychain or password manager, nothing in the environment;
+see [Configuration](#configuration)):
 
 ```bash
 export CLAUDE_MAGIC_LINK_PASSWORD="your-imap-password"
+```
+
+The full annotated reference is [`config.example.toml`](config.example.toml);
+without a clone, fetch it directly:
+
+```bash
+curl -O https://raw.githubusercontent.com/fidpa/claude-magic-link/main/config.example.toml
 ```
 
 ### Run
@@ -129,6 +157,10 @@ Each account maps an email address to a browser:
 | `"google-chrome"` | Linux | Chrome via command |
 | `"firefox"` | Linux | Firefox via command |
 
+These are examples, not a closed list: on macOS any value containing a dot
+is treated as a bundle ID (`open -b`), anything else runs as a command; on
+Linux every non-default value runs as a command.
+
 ### DMARC/DKIM Verification
 
 For maximum security, configure your mail provider's authserv-id:
@@ -145,24 +177,24 @@ To find your provider's authserv-id, check the `Authentication-Results` header o
 ## How It Works
 
 ```
-┌─────────────┐     IMAP IDLE     ┌──────────────────┐
-│  Mail Server │ ──── push ─────> │ claude-magic-link │
-│  (Dovecot,   │                  │                   │
-│   Exchange,  │                  │  1. Extract link  │
-│   Gmail...)  │                  │  2. Verify sender │
-│              │                  │  3. Check DMARC   │
-└─────────────┘                  │  4. Match To addr │
-                                  │  5. Dedup check   │
-                                  │  6. Open browser  │
-                                  └───────┬──────────┘
-                                          │
+┌──────────────┐     IMAP IDLE      ┌───────────────────┐
+│ Mail server  │ ───── push ──────> │ claude-magic-link │
+│ (Dovecot,    │                    │                   │
+│  Exchange,   │                    │ 1. Extract link   │
+│  Gmail, ...) │                    │ 2. Verify sender  │
+└──────────────┘                    │ 3. Check DMARC    │
+                                    │ 4. Match To addr  │
+                                    │ 5. Dedup check    │
+                                    │ 6. Open browser   │
+                                    └─────────┬─────────┘
+                                              │
                                     open -b / xdg-open
-                                          │
-                                          ▼
-                                  ┌──────────────┐
-                                  │   Browser     │
-                                  │ (you confirm) │
-                                  └──────────────┘
+                                              │
+                                              ▼
+                                    ┌───────────────────┐
+                                    │      Browser      │
+                                    │   (you confirm)   │
+                                    └───────────────────┘
 ```
 
 ## Running as a Service
@@ -243,17 +275,30 @@ systemctl --user enable --now claude-magic-link
 ## CLI Reference
 
 ```
-usage: claude-magic-link [-h] [--config PATH] [--once] [--dry-run]
-                         [--max-age N] [--verbose] [--version]
+usage: claude-magic-link [-h] [--config CONFIG] [--once] [--dry-run]
+                         [--max-age MAX_AGE] [--verbose] [--version]
 
 options:
-  --config, -c PATH   Path to config.toml
-  --once              Single scan instead of continuous watching
-  --dry-run           Log what would happen without opening anything
-  --max-age N         Only process mails younger than N minutes
-  --verbose, -v       Enable debug logging
-  --version           Show version and exit
+  --config, -c CONFIG  Path to config.toml (default: platform-specific location)
+  --once               Single scan instead of continuous watching
+  --dry-run            Log what would happen without opening anything
+  --max-age MAX_AGE    Only process mails younger than N minutes (default: from config)
+  --verbose, -v        Enable debug logging
+  --version            Show version and exit
 ```
+
+## Files
+
+| Purpose | macOS | Linux |
+|---------|-------|-------|
+| Config | `~/Library/Application Support/claude-magic-link/config.toml` | `~/.config/claude-magic-link/config.toml` (respects `$XDG_CONFIG_HOME`) |
+| Dedup state | `~/Library/Application Support/claude-magic-link/state/seen.json` | `~/.local/share/claude-magic-link/state/seen.json` (respects `$XDG_DATA_HOME`) |
+| Log (rotating, 1 MB, 3 backups) | `~/Library/Logs/claude-magic-link.log` | `~/.local/share/claude-magic-link/claude-magic-link.log` |
+| Lock | `~/Library/Application Support/claude-magic-link/claude-magic-link.lock` | `~/.local/share/claude-magic-link/claude-magic-link.lock` |
+
+The dedup state remembers the last 200 handled Message-IDs, so a link is
+opened once even with several workers running. Delete `seen.json` to
+process an already-handled mail again.
 
 ## Security
 
@@ -265,6 +310,11 @@ See [SECURITY.md](SECURITY.md) for the full security model. In short, every mail
 4. Link path is `/magic-link`
 5. To-header matches the address encoded in the link
 6. DMARC/DKIM passes at your provider (when configured)
+
+On top of the checks, two hardening limits apply: mails larger than 512 KB
+are skipped, and only mails younger than `max_age_minutes` (default: 10)
+are processed. A mail that fails verification is logged and triggers a
+desktop notification (once per mail); nothing is opened.
 
 ## Design Decisions
 
@@ -292,6 +342,9 @@ Sessions expire, and with several accounts spread across browsers, profiles, and
 
 **Does it work on Windows?**
 Not yet -- the single-instance lock uses `fcntl` and browser launching uses `open`/`xdg-open`. Contributions welcome.
+
+**The mail arrives, but nothing opens (forwarded mailbox)?**
+The watcher only sees mail that stays in the watched IMAP mailbox. If your provider forwards the login mail elsewhere without keeping a copy, IMAP never sees it. Configure the rule as "keep a copy" instead of plain forwarding, or watch the destination mailbox instead.
 
 ## Development
 
