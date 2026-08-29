@@ -59,7 +59,27 @@ When `trusted_authserv_suffix` is configured, the tool verifies the `Authenticat
 
 This prevents spoofed `From` headers from tricking the tool. The `From` header alone is trivially forgeable; DMARC/DKIM (RFC 7489) proves the actual origin.
 
-**Trust anchor**: `Authentication-Results` is not self-authenticating. A sender can forge a header claiming your provider's authserv-id, so the suffix match alone proves nothing. The fail-first scan ensures a forged pass never outranks a genuine fail recorded by your provider. What remains assumed is that your provider either strips or renames foreign `Authentication-Results` headers claiming its own authserv-id on receipt (RFC 8601 section 5 recommends this; major providers do it), or at least records a fail verdict for spoofed mail. If your provider does neither, a forged pass header could satisfy this check on its own; Check 5 still prevents opening a link minted for someone else's account.
+**Trust boundary**: `Authentication-Results` is not self-authenticating. A sender can forge a header claiming your provider's authserv-id, so the suffix match alone proves nothing. The fail-first scan handles contradictions (a forged pass never outranks a recorded fail), but it cannot prove that a lone pass came from the trusted hop: if your provider neither strips foreign headers claiming its own authserv-id on receipt (RFC 8601 section 5 recommends this; major providers do it) nor records a verdict of its own, a single forged pass header with no honest verdict next to it satisfies this check. That provider behavior IS the security boundary of Check 6, and it is testable; run the fixture below once before relying on the check. Independently of all this, Check 5 prevents opening a link minted for someone else's account.
+
+### Testing your provider (onboarding fixture)
+
+Once per provider, before trusting Check 6, send yourself a probe that carries a forged pass and see what arrives:
+
+1. From an **external** account (not hosted at your provider), send a mail that already contains this header. Any client or tool that can inject a raw header works (e.g. `swaks --header '...'` via the external account's SMTP). Send it to **two** destinations: the watched address, and a control mailbox at a **different** provider where you can view raw headers.
+
+   ```
+   Authentication-Results: mx.your-provider.example; dkim=pass header.d=mail.anthropic.com
+   ```
+
+   Use your provider's real authserv-id: the first field of the `Authentication-Results` header in any mail you legitimately received.
+
+2. Check the **control copy** first. If the forged header is missing there too, the *sending* path stripped it and the probe proves nothing about your provider; the test is void. Repeat with a sending path that preserves the injected header (a different external account, or a tool speaking SMTP directly).
+
+3. Only then judge the **watched copy**:
+   - No `Authentication-Results` header claiming your provider's authserv-id is present (gone, or renamed to something like `X-Original-Authentication-Results`): the boundary holds, Check 6 is meaningful.
+   - Any such header is **still present and usable**, however reformatted: your provider cannot make Check 6 trustworthy, because forged and genuine verdicts are indistinguishable from inside the message. Do not rely on auto-open for this mailbox. Checks 1-5 still apply, but the spoofed-sender protection of Check 6 is gone. Refolded lines, changed whitespace, or changed case do **not** count as stripping; the parser matches tokens case-insensitively, so a reformatted forged header passes verification just the same.
+
+A provider that answers spoofed mail with its own fail verdict also protects you in practice (the fail-first veto fires), but the fixture tests the stronger property: that a forged pass cannot even be present on delivery.
 
 ## Hardening Limits
 
@@ -78,7 +98,7 @@ On top of the six checks, two limits shrink the attack surface:
 ## Recommendations
 
 1. **Use app-specific passwords** for the IMAP connection where your provider supports them
-2. **Configure `trusted_authserv_suffix`** for DMARC/DKIM verification
+2. **Configure `trusted_authserv_suffix`** for DMARC/DKIM verification, and run the provider fixture (see "Testing your provider" above) once before relying on it
 3. **Scope what the credential can reach**: the strongest option is a dedicated address that receives nothing but Claude login mail, with its own credentials. The `mailbox` option plus a server-side rule that files Anthropic mail into a dedicated folder narrows what the watcher opens, but not what the credential could read
 4. **Prefer `password_cmd`** (keychain or password manager) or environment variables for passwords, not inline config values. `password_cmd` is executed once at startup without a shell; the config file is trusted input, so keep it writable only by you
 5. **Keep the config file permissions tight**: `chmod 600 config.toml`

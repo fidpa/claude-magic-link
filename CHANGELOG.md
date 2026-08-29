@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-08-29
+
+### Changed
+- Check 6's provider assumption is documented as its security boundary,
+  not a footnote: `SECURITY.md` now states that the fail-first veto
+  handles contradictions but cannot prove a lone pass came from the
+  trusted hop, and gains a one-time onboarding fixture ("Testing your
+  provider"): send a probe carrying a forged pass header claiming your
+  provider's authserv-id to the watched address and to a control mailbox
+  at a different provider (the control isolates the sending hop); if a
+  usable forged header is still present on delivery, however
+  reformatted, do not rely on auto-open for that mailbox. README and
+  `config.example.toml` point to the fixture. Documentation only, no
+  code change. Raised by a reviewer on Reddit
+
 ## [0.4.0] - 2026-08-29
 
 ### Added
@@ -140,7 +155,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **LaunchAgent and systemd examples** in README
 - **Security documentation** (SECURITY.md) with threat model and recommendations
 
-[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/fidpa/claude-magic-link/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/fidpa/claude-magic-link/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/fidpa/claude-magic-link/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/fidpa/claude-magic-link/compare/v0.3.1...v0.3.2
