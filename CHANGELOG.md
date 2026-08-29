@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-08-29
+
+### Added
+- `--check-provider` evaluates the SECURITY.md onboarding probe: it
+  searches each watched mailbox for probes (subject containing
+  `claude-magic-link-probe`, at most 7 days old) and reports per account
+  whether a forged pass for the trusted authserv-id survived delivery in
+  usable form (`forged_pass_usable()` in `security.py`, judged by the
+  same token parser the watcher uses, deliberately without the fail
+  veto: survival is the question, not the overall verdict). Exit codes:
+  0 all safe, 1 at least one unsafe, 2 not conclusive. The control-copy
+  check of the fixture stays manual; the tool cannot see the sending hop
+
 ## [0.4.1] - 2026-08-29
 
 ### Changed
@@ -155,7 +168,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **LaunchAgent and systemd examples** in README
 - **Security documentation** (SECURITY.md) with threat model and recommendations
 
-[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/fidpa/claude-magic-link/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/fidpa/claude-magic-link/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/fidpa/claude-magic-link/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/fidpa/claude-magic-link/compare/v0.3.2...v0.3.3

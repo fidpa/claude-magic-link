@@ -9,6 +9,7 @@ from claude_magic_link.security import (
     address_from_link,
     authentication_ok,
     extract_magic_link,
+    forged_pass_usable,
     message_id_or_hash,
     verify,
 )
@@ -181,6 +182,57 @@ class TestAuthenticationOk:
             f'dkim=pass header.d={ANTHROPIC}'
         )
         assert authentication_ok([ar], ANTHROPIC, SUFFIX) is True
+
+
+# ── forged_pass_usable ───────────────────────────────────────────────
+
+
+class TestForgedPassUsable:
+    DOMAINS = (ANTHROPIC,)
+
+    def test_surviving_forged_dkim_pass_detected(self) -> None:
+        ar = f'mx.{SUFFIX}; dkim=pass header.d={ANTHROPIC}'
+        assert forged_pass_usable([ar], self.DOMAINS, SUFFIX) is True
+
+    def test_surviving_forged_dmarc_pass_detected(self) -> None:
+        ar = f'mx.{SUFFIX}; dmarc=pass header.from={ANTHROPIC}'
+        assert forged_pass_usable([ar], self.DOMAINS, SUFFIX) is True
+
+    def test_reformatted_header_still_detected(self) -> None:
+        # A provider that refolds or changes case has not stripped the
+        # forged header; it must still count as usable.
+        ar = f'MX.{SUFFIX};  DKIM=PASS   HEADER.D={ANTHROPIC.upper()}'
+        assert forged_pass_usable([ar], self.DOMAINS, SUFFIX) is True
+
+    def test_fail_verdict_does_not_rescue(self) -> None:
+        # Unlike authentication_ok: survival is the question, so a fail
+        # verdict next to the forged pass must not mask it.
+        headers = [
+            f'mx.{SUFFIX}; dmarc=fail header.from=external.example',
+            f'mx.{SUFFIX}; dkim=pass header.d={ANTHROPIC}',
+        ]
+        assert forged_pass_usable(headers, self.DOMAINS, SUFFIX) is True
+
+    def test_genuine_provider_header_not_flagged(self) -> None:
+        # The probe carries no trusted-domain signature, so a genuine
+        # header can only contain verdicts about other domains.
+        ar = (
+            f'mx.{SUFFIX}; spf=pass smtp.mailfrom=external.example; '
+            f'dkim=pass header.d=external.example; dmarc=pass '
+            f'header.from=external.example'
+        )
+        assert forged_pass_usable([ar], self.DOMAINS, SUFFIX) is False
+
+    def test_untrusted_authserv_id_not_flagged(self) -> None:
+        ar = f'mx.other-provider.com; dkim=pass header.d={ANTHROPIC}'
+        assert forged_pass_usable([ar], self.DOMAINS, SUFFIX) is False
+
+    def test_lookalike_domain_not_flagged(self) -> None:
+        ar = f'mx.{SUFFIX}; dkim=pass header.d={ANTHROPIC}.evil.com'
+        assert forged_pass_usable([ar], self.DOMAINS, SUFFIX) is False
+
+    def test_no_headers_not_flagged(self) -> None:
+        assert forged_pass_usable([], self.DOMAINS, SUFFIX) is False
 
 
 # ── verify ───────────────────────────────────────────────────────────

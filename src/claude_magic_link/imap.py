@@ -20,7 +20,11 @@ from email.utils import parseaddr
 from imaplib import IMAP4, IMAP4_SSL, Internaldate2tuple
 from typing import TYPE_CHECKING
 
-from claude_magic_link.security import extract_magic_link, message_id_or_hash
+from claude_magic_link.security import (
+    extract_magic_link,
+    forged_pass_usable,
+    message_id_or_hash,
+)
 
 if TYPE_CHECKING:
     from claude_magic_link.cli import LinkHandler
@@ -32,6 +36,9 @@ SOCKET_TIMEOUT = 30
 MAX_MAIL_BYTES = 512 * 1024
 SEARCH_SINCE_DAYS = 1
 CLOCK_SKEW_TOLERANCE = 120
+
+PROBE_SUBJECT = 'claude-magic-link-probe'
+PROBE_SEARCH_DAYS = 7
 
 BACKOFF_BASE = 15.0
 BACKOFF_MAX = 300.0
@@ -95,6 +102,66 @@ class MailCandidate:
         self.url = url
         self.age_seconds = age_seconds
         self.auth_results = auth_results
+
+
+def check_provider_probe(account: AccountConfig, config: Config) -> tuple[str, str]:
+    """Evaluate the SECURITY.md onboarding probe for one account.
+
+    Searches the watched mailbox for probes (subject contains
+    PROBE_SUBJECT, at most PROBE_SEARCH_DAYS old) and returns one of
+    ('unsafe', detail): a forged pass survived in usable form,
+    ('safe', detail): probes found, no usable forged pass,
+    ('no-probe', detail): nothing to evaluate.
+    Read-only like the watcher (EXAMINE, BODY.PEEK).
+    """
+    conn = IMAP4_SSL(account.host, account.port, timeout=SOCKET_TIMEOUT)
+    try:
+        conn.login(account.email, account.password)
+        typ, _ = conn.select(account.mailbox, readonly=True)
+        if typ != 'OK':
+            raise IMAP4.error(
+                f"Could not open mailbox {account.mailbox!r}: {typ}"
+            )
+
+        since = time.strftime(
+            '%d-%b-%Y', time.gmtime(time.time() - PROBE_SEARCH_DAYS * 86400),
+        )
+        typ, data = conn.uid(
+            'SEARCH', 'SINCE', since, 'SUBJECT', f'"{PROBE_SUBJECT}"',
+        )
+        uids = data[0].split() if typ == 'OK' and data and data[0] else []
+        if not uids:
+            return (
+                'no-probe',
+                f"no mail with subject containing {PROBE_SUBJECT!r} in "
+                f"{account.mailbox!r} (last {PROBE_SEARCH_DAYS} days)",
+            )
+
+        for uid in uids:
+            typ, meta = conn.uid('FETCH', uid, '(BODY.PEEK[HEADER])')
+            if typ != 'OK':
+                continue
+            head_part = ImapIdleWorker._find_literal(meta)
+            if head_part is None:
+                continue
+            header = email.message_from_bytes(head_part[1], policy=policy.default)
+            if forged_pass_usable(
+                auth_results_of(header),
+                config.security.trusted_sender_domains,
+                config.security.trusted_authserv_suffix,
+            ):
+                return (
+                    'unsafe',
+                    f"probe {uid.decode()} still carries a usable forged "
+                    f"pass for the trusted authserv-id",
+                )
+        return (
+            'safe',
+            f"{len(uids)} probe(s) checked, no usable forged pass survived",
+        )
+    finally:
+        with contextlib.suppress(OSError, ssl.SSLError, IMAP4.error):
+            conn.logout()
 
 
 class ImapIdleWorker(threading.Thread):

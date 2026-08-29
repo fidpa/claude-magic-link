@@ -65,7 +65,7 @@ This prevents spoofed `From` headers from tricking the tool. The `From` header a
 
 Once per provider, before trusting Check 6, send yourself a probe that carries a forged pass and see what arrives:
 
-1. From an **external** account (not hosted at your provider), send a mail that already contains this header. Any client or tool that can inject a raw header works (e.g. `swaks --header '...'` via the external account's SMTP). Send it to **two** destinations: the watched address, and a control mailbox at a **different** provider where you can view raw headers.
+1. From an **external** account (not hosted at your provider), send a mail whose subject contains `claude-magic-link-probe` and that already contains this header. Any client or tool that can inject a raw header works (e.g. `swaks --header '...'` via the external account's SMTP). Send it to **two** destinations: the watched address, and a control mailbox at a **different** provider where you can view raw headers.
 
    ```
    Authentication-Results: mx.your-provider.example; dkim=pass header.d=mail.anthropic.com
@@ -78,6 +78,8 @@ Once per provider, before trusting Check 6, send yourself a probe that carries a
 3. Only then judge the **watched copy**:
    - No `Authentication-Results` header claiming your provider's authserv-id is present (gone, or renamed to something like `X-Original-Authentication-Results`): the boundary holds, Check 6 is meaningful.
    - Any such header is **still present and usable**, however reformatted: your provider cannot make Check 6 trustworthy, because forged and genuine verdicts are indistinguishable from inside the message. Do not rely on auto-open for this mailbox. Checks 1-5 still apply, but the spoofed-sender protection of Check 6 is gone. Refolded lines, changed whitespace, or changed case do **not** count as stripping; the parser matches tokens case-insensitively, so a reformatted forged header passes verification just the same.
+
+Step 3 can be automated: `claude-magic-link --check-provider` searches each watched mailbox for probes (subject containing `claude-magic-link-probe`, at most 7 days old) and applies the same token parser the watcher uses, so "usable, however reformatted" is judged exactly as verification would. Exit code 0 means every account is safe, 1 means at least one forged pass survived, 2 means the test was not conclusive (no probe found, or an error). The control-copy check in step 2 stays manual; the tool cannot see the sending hop.
 
 A provider that answers spoofed mail with its own fail verdict also protects you in practice (the fail-first veto fires), but the fixture tests the stronger property: that a forged pass cannot even be present on delivery.
 

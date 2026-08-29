@@ -17,7 +17,11 @@ from pathlib import Path
 from types import FrameType
 
 from claude_magic_link.config import Config, load_config
-from claude_magic_link.imap import ImapIdleWorker, MailCandidate
+from claude_magic_link.imap import (
+    ImapIdleWorker,
+    MailCandidate,
+    check_provider_probe,
+)
 from claude_magic_link.opener import notify, open_in_browser
 from claude_magic_link.security import address_from_link, verify
 from claude_magic_link.state import (
@@ -253,6 +257,46 @@ def run_daemon(
     return 0
 
 
+def run_check_provider(config: Config) -> int:
+    """Report the onboarding-probe verdict per account.
+
+    Exit codes: 0 all accounts safe, 1 at least one unsafe, 2 not
+    conclusive (no suffix configured, no probe found, or an error).
+    """
+    if not config.security.trusted_authserv_suffix:
+        print(
+            'Nothing to check: trusted_authserv_suffix is not configured.',
+            file=sys.stderr,
+        )
+        return 2
+
+    worst = 0
+    for account in config.accounts:
+        try:
+            status, detail = check_provider_probe(account, config)
+        except Exception as exc:
+            print(f"{account.email}: ERROR ({exc})")
+            worst = max(worst, 2)
+            continue
+        if status == 'unsafe':
+            print(
+                f"{account.email}: UNSAFE ({detail}). Your provider does "
+                f"not strip forged Authentication-Results headers; do not "
+                f"rely on auto-open for this mailbox."
+            )
+            worst = max(worst, 1)
+        elif status == 'safe':
+            print(f"{account.email}: OK ({detail})")
+        else:
+            print(
+                f"{account.email}: NO PROBE ({detail}). Send the probe "
+                f"from SECURITY.md first; its subject must contain "
+                f"'claude-magic-link-probe'."
+            )
+            worst = max(worst, 2)
+    return worst
+
+
 def positive_int(value: str) -> int:
     try:
         parsed = int(value)
@@ -286,6 +330,12 @@ def parse_args() -> argparse.Namespace:
         '--dry-run',
         action='store_true',
         help='Log what would happen without opening anything',
+    )
+    parser.add_argument(
+        '--check-provider',
+        action='store_true',
+        help='Evaluate the SECURITY.md onboarding probe in each mailbox '
+             'and exit (see "Testing your provider")',
     )
     parser.add_argument(
         '--max-age',
@@ -334,6 +384,9 @@ def main() -> int:
     logger.info(
         f"Config: {len(config.accounts)} account(s), IMAP {endpoints}"
     )
+
+    if args.check_provider:
+        return run_check_provider(config)
 
     handler = LinkHandler(config, dry_run=args.dry_run)
 

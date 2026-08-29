@@ -179,7 +179,7 @@ For maximum security, configure your mail provider's authserv-id:
 trusted_authserv_suffix = "mailhosting.your-provider.com"
 ```
 
-This verifies that incoming Anthropic mails actually passed DMARC/DKIM at your provider's mail server, preventing spoofed sender addresses. Fail verdicts veto across all matching headers regardless of header order, so a forged pass header cannot outrank a genuine fail recorded by your provider. The check is only as strong as your provider's handling of forged `Authentication-Results` headers; before relying on it, run the one-time provider fixture in [SECURITY.md](SECURITY.md) ("Testing your provider"). Without this option, the tool still checks sender domain, link host/path, and recipient matching.
+This verifies that incoming Anthropic mails actually passed DMARC/DKIM at your provider's mail server, preventing spoofed sender addresses. Fail verdicts veto across all matching headers regardless of header order, so a forged pass header cannot outrank a genuine fail recorded by your provider. The check is only as strong as your provider's handling of forged `Authentication-Results` headers; before relying on it, run the one-time provider fixture in [SECURITY.md](SECURITY.md) ("Testing your provider"). `claude-magic-link --check-provider` evaluates the delivered probe for you. Without this option, the tool still checks sender domain, link host/path, and recipient matching.
 
 To find your provider's authserv-id, check the `Authentication-Results` header of any email in your inbox. The first field before the semicolon is the authserv-id.
 
@@ -285,12 +285,15 @@ systemctl --user enable --now claude-magic-link
 
 ```
 usage: claude-magic-link [-h] [--config CONFIG] [--once] [--dry-run]
-                         [--max-age MAX_AGE] [--verbose] [--version]
+                         [--check-provider] [--max-age MAX_AGE] [--verbose]
+                         [--version]
 
 options:
   --config, -c CONFIG  Path to config.toml (default: platform-specific location)
   --once               Single scan instead of continuous watching
   --dry-run            Log what would happen without opening anything
+  --check-provider     Evaluate the SECURITY.md onboarding probe in each
+                       mailbox and exit (see "Testing your provider")
   --max-age MAX_AGE    Only process mails younger than N minutes (default: from config)
   --verbose, -v        Enable debug logging
   --version            Show version and exit

@@ -46,6 +46,13 @@ def address_from_link(url: str) -> str | None:
     return decoded or None
 
 
+def _suffix_matched(auth_results: list[str], authserv_suffix: str) -> list[str]:
+    return [
+        ar for ar in auth_results
+        if ar.split(';', 1)[0].strip().split(' ')[0].endswith(authserv_suffix)
+    ]
+
+
 def authentication_ok(
     auth_results: list[str],
     from_domain: str,
@@ -54,10 +61,7 @@ def authentication_ok(
     if not authserv_suffix:
         return True
 
-    trusted = [
-        ar for ar in auth_results
-        if ar.split(';', 1)[0].strip().split(' ')[0].endswith(authserv_suffix)
-    ]
+    trusted = _suffix_matched(auth_results, authserv_suffix)
     if not trusted:
         return False
 
@@ -80,6 +84,32 @@ def authentication_ok(
             if 'dkim=pass' in tokens and f'header.d={fd}' in tokens:
                 passed = True
     return passed
+
+
+def forged_pass_usable(
+    auth_results: list[str],
+    trusted_domains: tuple[str, ...],
+    authserv_suffix: str,
+) -> bool:
+    """Whether a probe's forged pass verdict survived in usable form.
+
+    Evaluates the onboarding probe from SECURITY.md ("Testing your
+    provider") for --check-provider. The probe carries no signature from
+    a trusted sender domain, so a genuine provider header can never
+    contain a pass for one; if a suffix-matched header does, it is the
+    forged one. Deliberately no fail veto here: the question is whether
+    the forged pass survived delivery, not the overall verdict.
+    """
+    domains = tuple(d.lower() for d in trusted_domains)
+    for ar in _suffix_matched(auth_results, authserv_suffix):
+        for part in ar.split(';')[1:]:
+            tokens = part.strip().lower().split()
+            for fd in domains:
+                if 'dmarc=pass' in tokens and f'header.from={fd}' in tokens:
+                    return True
+                if 'dkim=pass' in tokens and f'header.d={fd}' in tokens:
+                    return True
+    return False
 
 
 def verify(
