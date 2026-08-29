@@ -145,7 +145,7 @@ class ImapIdleWorker(threading.Thread):
 
     def _connect(self) -> None:
         self._conn = IMAP4_SSL(
-            self.config.imap_host, self.config.imap_port, timeout=SOCKET_TIMEOUT,
+            self.account.host, self.account.port, timeout=SOCKET_TIMEOUT,
         )
         self._conn.login(self.account.email, self.account.password)
         typ, _ = self._conn.select('INBOX', readonly=True)

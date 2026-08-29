@@ -5,6 +5,9 @@
 # Or pass --config /path/to/config.toml
 
 # ── IMAP Server ──────────────────────────────────────────────────────
+# Default server for all accounts. Individual accounts can override it
+# with their own 'host' / 'port' (see below), e.g. to watch mailboxes
+# at different providers from one instance.
 [imap]
 host = "imap.example.com"
 port = 993
@@ -16,9 +19,14 @@ port = 993
 [[accounts]]
 email = "you@example.com"
 
-# Password: use an environment variable (recommended) ...
+# Password -- exactly one of these three sources per account:
+# 1. Environment variable (recommended for services):
 password_env = "CLAUDE_MAGIC_LINK_PASSWORD"
-# ... or set it inline (not recommended for shared machines):
+# 2. Command whose stdout is the password (recommended on desktops --
+#    e.g. macOS Keychain or `pass`). Runs once at startup, without a
+#    shell; wrap in `sh -c '...'` if you need pipes or expansion.
+# password_cmd = "security find-generic-password -s claude-magic-link -w"
+# 3. Inline (not recommended for shared machines):
 # password = "your-password-here"
 
 # Browser to open the magic link in:
@@ -30,11 +38,14 @@ password_env = "CLAUDE_MAGIC_LINK_PASSWORD"
 #   "firefox"              Linux command name
 browser = "default"
 
-# Additional accounts (optional):
+# Additional accounts (optional). 'host' / 'port' override the [imap]
+# defaults for this account only:
 # [[accounts]]
 # email = "work@example.com"
-# password_env = "CLAUDE_MAGIC_LINK_PASSWORD_WORK"
+# password_cmd = "pass show work-imap"
 # browser = "com.google.Chrome"
+# host = "imap.workmail.example"
+# port = 993
 
 # ── Security ─────────────────────────────────────────────────────────
 [security]

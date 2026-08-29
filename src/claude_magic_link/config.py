@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import os
 import platform
+import shlex
+import subprocess
 import sys
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+
+PASSWORD_CMD_TIMEOUT = 60
 
 
 @dataclass
@@ -15,6 +19,8 @@ class AccountConfig:
     email: str
     password: str
     browser: str = 'default'
+    host: str = ''
+    port: int = 993
 
 
 @dataclass
@@ -27,8 +33,6 @@ class SecurityConfig:
 
 @dataclass
 class Config:
-    imap_host: str
-    imap_port: int
     accounts: list[AccountConfig]
     security: SecurityConfig = field(default_factory=SecurityConfig)
     max_age_minutes: int = 10
@@ -60,25 +64,61 @@ def _warn_if_inline_password_exposed(config_path: Path, raw: dict) -> None:
         )
 
 
+def _run_password_cmd(cmd: str, email: str) -> str:
+    try:
+        result = subprocess.run(  # noqa: S603
+            shlex.split(cmd),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=PASSWORD_CMD_TIMEOUT,
+        )
+    except FileNotFoundError:
+        raise ValueError(
+            f"Account {email}: password_cmd not found: {cmd!r}"
+        ) from None
+    except subprocess.TimeoutExpired:
+        raise ValueError(
+            f"Account {email}: password_cmd timed out "
+            f"after {PASSWORD_CMD_TIMEOUT}s"
+        ) from None
+    if result.returncode != 0:
+        stderr = result.stderr.strip()
+        raise ValueError(
+            f"Account {email}: password_cmd exited with {result.returncode}"
+            + (f": {stderr}" if stderr else '')
+        )
+    password = result.stdout.rstrip('\r\n')
+    if not password:
+        raise ValueError(f"Account {email}: password_cmd produced no output")
+    return password
+
+
 def _resolve_password(account: dict) -> str:
+    email = account.get('email', '?')
     if 'password' in account:
         pw = str(account['password'])
         if not pw:
-            raise ValueError(
-                f"Account {account.get('email', '?')}: 'password' must not be empty"
-            )
+            raise ValueError(f"Account {email}: 'password' must not be empty")
         return pw
+    if 'password_cmd' in account:
+        cmd = str(account['password_cmd'])
+        if not cmd:
+            raise ValueError(
+                f"Account {email}: 'password_cmd' must not be empty"
+            )
+        return _run_password_cmd(cmd, email)
     env_var = account.get('password_env', '')
     if not env_var:
         raise ValueError(
-            f"Account {account.get('email', '?')}: "
-            f"either 'password' or 'password_env' is required"
+            f"Account {email}: one of 'password', 'password_cmd', or "
+            f"'password_env' is required"
         )
     value = os.environ.get(env_var)
     if not value:
         raise ValueError(
-            f"Account {account.get('email', '?')}: "
-            f"environment variable '{env_var}' is not set or empty"
+            f"Account {email}: environment variable '{env_var}' "
+            f"is not set or empty"
         )
     return value
 
@@ -96,17 +136,25 @@ def load_config(path: Path | None = None) -> Config:
     _warn_if_inline_password_exposed(config_path, raw)
 
     imap = raw.get('imap', {})
-    if 'host' not in imap:
-        raise ValueError("Config: [imap] host is required")
+    default_host = imap.get('host', '')
+    default_port = imap.get('port', 993)
 
     accounts = []
     for acc in raw.get('accounts', []):
         if 'email' not in acc:
             raise ValueError("Config: each [[accounts]] entry needs 'email'")
+        host = acc.get('host', default_host)
+        if not host:
+            raise ValueError(
+                f"Account {acc['email']}: no IMAP host -- set [imap] host "
+                f"or a per-account 'host'"
+            )
         accounts.append(AccountConfig(
             email=acc['email'],
             password=_resolve_password(acc),
             browser=acc.get('browser', 'default'),
+            host=host,
+            port=acc.get('port', default_port),
         ))
     if not accounts:
         raise ValueError("Config: at least one [[accounts]] entry is required")
@@ -123,8 +171,6 @@ def load_config(path: Path | None = None) -> Config:
 
     general = raw.get('general', {})
     return Config(
-        imap_host=imap['host'],
-        imap_port=imap.get('port', 993),
         accounts=accounts,
         security=security,
         max_age_minutes=general.get('max_age_minutes', 10),

@@ -329,9 +329,9 @@ def main() -> int:
         config.max_age_minutes = args.max_age
 
     logger = logging.getLogger('claude-magic-link')
+    endpoints = ', '.join(sorted({f"{a.host}:{a.port}" for a in config.accounts}))
     logger.info(
-        f"Config: {len(config.accounts)} account(s), "
-        f"IMAP {config.imap_host}:{config.imap_port}"
+        f"Config: {len(config.accounts)} account(s), IMAP {endpoints}"
     )
 
     handler = LinkHandler(config, dry_run=args.dry_run)

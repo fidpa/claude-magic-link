@@ -15,7 +15,7 @@ Auto-open Claude.ai magic links from your inbox.
 ## Features
 
 - **IMAP IDLE** -- push-based, opens links within seconds of arrival
-- **Multi-Account** -- watch multiple mailboxes, each with its own browser
+- **Multi-Account** -- watch multiple mailboxes, each with its own browser and, if needed, its own IMAP server
 - **Security-First** -- 6-layer verification (sender, HTTPS, host, path, recipient match, DMARC/DKIM)
 - **Zero Dependencies** -- pure Python standard library (3.14+)
 - **Read-Only** -- never modifies, moves, or deletes your mail
@@ -95,6 +95,9 @@ host = "imap.example.com"
 port = 993
 ```
 
+`[imap]` is the default server; an account can override it with its own
+`host` / `port` to watch mailboxes at different providers from one instance.
+
 ### Accounts
 
 ```toml
@@ -102,7 +105,18 @@ port = 993
 email = "you@example.com"
 password_env = "CLAUDE_MAGIC_LINK_PASSWORD"
 browser = "default"
+
+[[accounts]]
+email = "work@example.com"
+password_cmd = "security find-generic-password -s claude-magic-link -w"
+browser = "com.google.Chrome"
+host = "imap.workmail.example"   # optional per-account override
 ```
+
+The password comes from exactly one of three sources per account, checked
+in this order: `password` (inline), `password_cmd` (stdout of a command --
+e.g. macOS Keychain or `pass` -- run once at startup without a shell; wrap
+in `sh -c '...'` for pipes), `password_env` (environment variable).
 
 Each account maps an email address to a browser:
 
@@ -155,6 +169,13 @@ To find your provider's authserv-id, check the `Authentication-Results` header o
 
 ### macOS (LaunchAgent)
 
+LaunchAgents do not inherit your shell environment. The cleanest setup is
+`password_cmd` in the config (e.g. the macOS Keychain, as shown above) --
+then the agent starts the binary directly and no password ever touches the
+plist or the environment. If you rely on `password_env` instead, point
+`ProgramArguments` at a small wrapper script that exports the variable(s)
+first (e.g. `set -a; source ~/.config/claude-magic-link/env; set +a`).
+
 Create `~/Library/LaunchAgents/com.user.claude-magic-link.plist`:
 
 ```xml
@@ -167,18 +188,17 @@ Create `~/Library/LaunchAgents/com.user.claude-magic-link.plist`:
     <string>com.user.claude-magic-link</string>
     <key>ProgramArguments</key>
     <array>
-        <string>/path/to/claude-magic-link</string>
+        <string>/Users/yourname/.local/bin/claude-magic-link</string>
     </array>
-    <!-- Use a wrapper script loading from macOS Keychain for production -->
-    <key>EnvironmentVariables</key>
-    <dict>
-        <key>CLAUDE_MAGIC_LINK_PASSWORD</key>
-        <string>your-password</string>
-    </dict>
     <key>RunAtLoad</key>
     <true/>
     <key>KeepAlive</key>
-    <true/>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+    <key>ThrottleInterval</key>
+    <integer>60</integer>
     <key>StandardOutPath</key>
     <string>/tmp/claude-magic-link.stdout.log</string>
     <key>StandardErrorPath</key>
@@ -205,8 +225,10 @@ After=network-online.target
 
 [Service]
 ExecStart=/path/to/claude-magic-link
-# For production, load the password from a credential store instead of plaintext
-Environment=CLAUDE_MAGIC_LINK_PASSWORD=your-password
+# With password_cmd in the config (e.g. `pass show claude-magic-link`),
+# no Environment= line is needed. For password_env, prefer a credential
+# store or EnvironmentFile= over an inline value:
+# Environment=CLAUDE_MAGIC_LINK_PASSWORD=your-password
 Restart=always
 RestartSec=10
 

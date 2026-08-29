@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-08-29
+
+### Added
+- **`password_cmd` account option** -- read the IMAP password from a
+  command's stdout (e.g. macOS Keychain, `pass`), executed once at
+  startup without a shell
+- **Per-account `host` / `port` overrides** -- watch mailboxes at
+  different providers from one instance; `[imap]` now acts as the default
+  and may be omitted when every account sets its own host
+
+### Changed
+- README: LaunchAgent and systemd examples now use `password_cmd` instead
+  of a plaintext password in the service definition, and the LaunchAgent
+  example mirrors a production setup (KeepAlive on failure only,
+  ThrottleInterval)
+
 ## [0.2.0] - 2026-08-29
 
 ### Security
@@ -69,6 +85,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **LaunchAgent and systemd examples** in README
 - **Security documentation** (SECURITY.md) with threat model and recommendations
 
-[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/fidpa/claude-magic-link/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/fidpa/claude-magic-link/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/fidpa/claude-magic-link/releases/tag/v0.1.0

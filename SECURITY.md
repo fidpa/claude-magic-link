@@ -75,5 +75,5 @@ Only mails younger than the configured `max_age_minutes` (default: 10) are proce
 
 1. **Use app-specific passwords** for the IMAP connection where your provider supports them
 2. **Configure `trusted_authserv_suffix`** for DMARC/DKIM verification
-3. **Use environment variables** for passwords, not inline config values
+3. **Prefer `password_cmd`** (keychain or password manager) or environment variables for passwords, not inline config values. `password_cmd` is executed once at startup without a shell -- the config file is trusted input, so keep it writable only by you
 4. **Keep the config file permissions tight**: `chmod 600 config.toml`

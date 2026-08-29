@@ -26,8 +26,8 @@ def write_config(tmp_path, content, mode=0o600):
 class TestLoadConfig:
     def test_minimal_config_with_defaults(self, tmp_path) -> None:
         config = load_config(write_config(tmp_path, MINIMAL))
-        assert config.imap_host == 'imap.example.com'
-        assert config.imap_port == 993
+        assert config.accounts[0].host == 'imap.example.com'
+        assert config.accounts[0].port == 993
         assert config.max_age_minutes == 10
         assert config.idle_duration == 30
         assert config.log_level == 'INFO'
@@ -48,6 +48,37 @@ class TestLoadConfig:
         content = MINIMAL.replace('host = "imap.example.com"', '')
         with pytest.raises(ValueError, match='host'):
             load_config(write_config(tmp_path, content))
+
+    def test_per_account_host_overrides_default(self, tmp_path) -> None:
+        content = MINIMAL.replace(
+            'email = "you@example.com"',
+            'email = "you@example.com"\nhost = "imap.other.example"\nport = 1993',
+        )
+        config = load_config(write_config(tmp_path, content))
+        assert config.accounts[0].host == 'imap.other.example'
+        assert config.accounts[0].port == 1993
+
+    def test_account_host_without_imap_section(self, tmp_path) -> None:
+        content = '''
+[[accounts]]
+email = "you@example.com"
+password = "secret"
+host = "imap.solo.example"
+'''
+        config = load_config(write_config(tmp_path, content))
+        assert config.accounts[0].host == 'imap.solo.example'
+        assert config.accounts[0].port == 993
+
+    def test_mixed_hosts(self, tmp_path) -> None:
+        content = MINIMAL + '''
+[[accounts]]
+email = "work@example.com"
+password = "secret2"
+host = "imap.work.example"
+'''
+        config = load_config(write_config(tmp_path, content))
+        assert config.accounts[0].host == 'imap.example.com'
+        assert config.accounts[1].host == 'imap.work.example'
 
     def test_account_without_email(self, tmp_path) -> None:
         content = MINIMAL.replace('email = "you@example.com"', '')
@@ -79,6 +110,53 @@ class TestLoadConfig:
         content = MINIMAL.replace('password = "secret"', '')
         with pytest.raises(ValueError, match='password'):
             load_config(write_config(tmp_path, content))
+
+
+class TestPasswordCmd:
+    def config_with_cmd(self, tmp_path, cmd):
+        content = MINIMAL.replace(
+            'password = "secret"', f'password_cmd = "{cmd}"',
+        )
+        return write_config(tmp_path, content)
+
+    def test_stdout_becomes_password(self, tmp_path) -> None:
+        config = load_config(self.config_with_cmd(tmp_path, 'echo from-cmd'))
+        assert config.accounts[0].password == 'from-cmd'  # noqa: S105
+
+    def test_trailing_newline_stripped_spaces_kept(self, tmp_path) -> None:
+        config = load_config(
+            self.config_with_cmd(tmp_path, "printf 'p w %s' x"),
+        )
+        assert config.accounts[0].password == 'p w x'  # noqa: S105
+
+    def test_nonzero_exit_rejected(self, tmp_path) -> None:
+        with pytest.raises(ValueError, match='exited with 1'):
+            load_config(self.config_with_cmd(tmp_path, 'false'))
+
+    def test_missing_command_rejected(self, tmp_path) -> None:
+        with pytest.raises(ValueError, match='not found'):
+            load_config(self.config_with_cmd(tmp_path, '/nonexistent/pwcmd'))
+
+    def test_empty_output_rejected(self, tmp_path) -> None:
+        with pytest.raises(ValueError, match='no output'):
+            load_config(self.config_with_cmd(tmp_path, 'true'))
+
+    def test_inline_password_wins_over_cmd(self, tmp_path) -> None:
+        content = MINIMAL.replace(
+            'password = "secret"',
+            'password = "inline"\npassword_cmd = "false"',
+        )
+        config = load_config(write_config(tmp_path, content))
+        assert config.accounts[0].password == 'inline'  # noqa: S105
+
+    def test_cmd_wins_over_env(self, tmp_path, monkeypatch) -> None:
+        monkeypatch.setenv('CML_TEST_PW', 'from-env')
+        content = MINIMAL.replace(
+            'password = "secret"',
+            'password_cmd = "echo from-cmd"\npassword_env = "CML_TEST_PW"',
+        )
+        config = load_config(write_config(tmp_path, content))
+        assert config.accounts[0].password == 'from-cmd'  # noqa: S105
 
 
 class TestInlinePasswordWarning:
