@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-08-29
+
+### Added
+- `mailbox` option, per `[imap]` default or per account: the watcher opens
+  the configured folder (default `INBOX`) instead of always `INBOX`,
+  read-only as before (`select` in `imap.py`, still with `readonly=True`).
+  Pair it with a server-side rule that files Anthropic mail into a
+  dedicated folder and the watcher never opens the rest of the mailbox.
+  This is hygiene, not a security boundary: IMAP credentials are
+  account-scoped, so a dedicated address with its own credentials remains
+  the stronger scoping. Documented in README (Configuration and a new FAQ
+  entry), `config.example.toml`, and as a new recommendation in
+  `SECURITY.md`
+
 ## [0.3.3] - 2026-08-29
 
 ### Security
@@ -126,7 +140,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **LaunchAgent and systemd examples** in README
 - **Security documentation** (SECURITY.md) with threat model and recommendations
 
-[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.3.3...HEAD
+[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/fidpa/claude-magic-link/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/fidpa/claude-magic-link/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/fidpa/claude-magic-link/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/fidpa/claude-magic-link/compare/v0.3.0...v0.3.1

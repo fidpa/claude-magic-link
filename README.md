@@ -121,10 +121,19 @@ See [`config.example.toml`](config.example.toml) for the full reference. Key sec
 [imap]
 host = "imap.example.com"
 port = 993
+mailbox = "INBOX"   # optional; watch a dedicated folder instead
 ```
 
 `[imap]` is the default server; an account can override it with its own
-`host` / `port` to watch mailboxes at different providers from one instance.
+`host` / `port` / `mailbox` to watch mailboxes at different providers from
+one instance.
+
+`mailbox` (default `INBOX`) selects the folder the watcher opens, always
+read-only. Pair it with a server-side rule that files Anthropic mail into a
+dedicated folder and the watcher never opens the rest of the mailbox. This
+is hygiene, not a security boundary: the IMAP credential could still read
+everything, so a dedicated address remains the stronger scoping (see the
+FAQ).
 
 ### Accounts
 
@@ -345,6 +354,9 @@ Not yet: the single-instance lock uses `fcntl` and browser launching uses `open`
 
 **The mail arrives, but nothing opens (forwarded mailbox)?**
 The watcher only sees mail that stays in the watched IMAP mailbox. If your provider forwards the login mail elsewhere without keeping a copy, IMAP never sees it. Configure the rule as "keep a copy" instead of plain forwarding, or watch the destination mailbox instead.
+
+**Does it need full mailbox access?**
+The watcher opens a single folder (`mailbox`, default `INBOX`) strictly read-only, and its IMAP SEARCH is limited to recent mail from the trusted sender domain. But IMAP credentials are account-scoped, so the login itself could read everything; a folder filter does not change that. The strongest scoping is a dedicated address that receives nothing but Claude login mail, with its own credentials; the `mailbox` option plus a server-side filing rule is a lighter hygiene measure on top.
 
 ## Development
 

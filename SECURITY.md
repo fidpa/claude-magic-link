@@ -79,5 +79,6 @@ On top of the six checks, two limits shrink the attack surface:
 
 1. **Use app-specific passwords** for the IMAP connection where your provider supports them
 2. **Configure `trusted_authserv_suffix`** for DMARC/DKIM verification
-3. **Prefer `password_cmd`** (keychain or password manager) or environment variables for passwords, not inline config values. `password_cmd` is executed once at startup without a shell; the config file is trusted input, so keep it writable only by you
-4. **Keep the config file permissions tight**: `chmod 600 config.toml`
+3. **Scope what the credential can reach**: the strongest option is a dedicated address that receives nothing but Claude login mail, with its own credentials. The `mailbox` option plus a server-side rule that files Anthropic mail into a dedicated folder narrows what the watcher opens, but not what the credential could read
+4. **Prefer `password_cmd`** (keychain or password manager) or environment variables for passwords, not inline config values. `password_cmd` is executed once at startup without a shell; the config file is trusted input, so keep it writable only by you
+5. **Keep the config file permissions tight**: `chmod 600 config.toml`

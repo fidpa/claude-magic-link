@@ -148,9 +148,11 @@ class ImapIdleWorker(threading.Thread):
             self.account.host, self.account.port, timeout=SOCKET_TIMEOUT,
         )
         self._conn.login(self.account.email, self.account.password)
-        typ, _ = self._conn.select('INBOX', readonly=True)
+        typ, _ = self._conn.select(self.account.mailbox, readonly=True)
         if typ != 'OK':
-            raise IMAP4.error(f"Could not open INBOX: {typ}")
+            raise IMAP4.error(
+                f"Could not open mailbox {self.account.mailbox!r}: {typ}"
+            )
         logger.info(f"[imap:{self.account.email}] Connected, listening via IDLE")
 
     def _close(self) -> None:

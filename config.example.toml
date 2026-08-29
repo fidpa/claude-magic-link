@@ -12,6 +12,14 @@
 host = "imap.example.com"
 port = 993
 
+# Mailbox (folder) to watch, default "INBOX". Point this at a dedicated
+# folder that a server-side rule files Anthropic mail into; the watcher
+# then never opens the rest of the mailbox (read-only either way). Note
+# that this is hygiene, not a security boundary: the IMAP credential
+# could still read everything. Non-ASCII folder names must be given in
+# IMAP modified UTF-7.
+# mailbox = "Claude"
+
 # ── Accounts ─────────────────────────────────────────────────────────
 # One [[accounts]] block per mailbox to watch.
 # Each account maps an email address to a browser.
@@ -38,14 +46,15 @@ password_env = "CLAUDE_MAGIC_LINK_PASSWORD"
 #   "firefox"              Linux command name
 browser = "default"
 
-# Additional accounts (optional). 'host' / 'port' override the [imap]
-# defaults for this account only:
+# Additional accounts (optional). 'host' / 'port' / 'mailbox' override
+# the [imap] defaults for this account only:
 # [[accounts]]
 # email = "work@example.com"
 # password_cmd = "pass show work-imap"
 # browser = "com.google.Chrome"
 # host = "imap.workmail.example"
 # port = 993
+# mailbox = "Claude"
 
 # ── Security ─────────────────────────────────────────────────────────
 [security]

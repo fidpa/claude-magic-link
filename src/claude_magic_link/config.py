@@ -25,6 +25,7 @@ class AccountConfig:
     browser: str = 'default'
     host: str = ''
     port: int = 993
+    mailbox: str = 'INBOX'
 
 
 @dataclass
@@ -142,6 +143,7 @@ def load_config(path: Path | None = None) -> Config:
     imap = raw.get('imap', {})
     default_host = imap.get('host', '')
     default_port = imap.get('port', 993)
+    default_mailbox = imap.get('mailbox', 'INBOX')
 
     accounts = []
     for acc in raw.get('accounts', []):
@@ -153,12 +155,18 @@ def load_config(path: Path | None = None) -> Config:
                 f"Account {acc['email']}: no IMAP host; set [imap] host "
                 f"or a per-account 'host'"
             )
+        mailbox = acc.get('mailbox', default_mailbox)
+        if not mailbox:
+            raise ValueError(
+                f"Account {acc['email']}: 'mailbox' must not be empty"
+            )
         accounts.append(AccountConfig(
             email=acc['email'],
             password=_resolve_password(acc),
             browser=acc.get('browser', 'default'),
             host=host,
             port=acc.get('port', default_port),
+            mailbox=mailbox,
         ))
     if not accounts:
         raise ValueError("Config: at least one [[accounts]] entry is required")

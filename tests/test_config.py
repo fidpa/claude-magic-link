@@ -49,6 +49,37 @@ class TestLoadConfig:
         with pytest.raises(ValueError, match='host'):
             load_config(write_config(tmp_path, content))
 
+    def test_mailbox_defaults_to_inbox(self, tmp_path) -> None:
+        config = load_config(write_config(tmp_path, MINIMAL))
+        assert config.accounts[0].mailbox == 'INBOX'
+
+    def test_imap_mailbox_sets_default(self, tmp_path) -> None:
+        content = MINIMAL.replace(
+            'host = "imap.example.com"',
+            'host = "imap.example.com"\nmailbox = "Claude"',
+        )
+        config = load_config(write_config(tmp_path, content))
+        assert config.accounts[0].mailbox == 'Claude'
+
+    def test_per_account_mailbox_overrides_default(self, tmp_path) -> None:
+        content = MINIMAL.replace(
+            'host = "imap.example.com"',
+            'host = "imap.example.com"\nmailbox = "Claude"',
+        ).replace(
+            'email = "you@example.com"',
+            'email = "you@example.com"\nmailbox = "Logins/Claude"',
+        )
+        config = load_config(write_config(tmp_path, content))
+        assert config.accounts[0].mailbox == 'Logins/Claude'
+
+    def test_empty_mailbox_rejected(self, tmp_path) -> None:
+        content = MINIMAL.replace(
+            'email = "you@example.com"',
+            'email = "you@example.com"\nmailbox = ""',
+        )
+        with pytest.raises(ValueError, match='mailbox'):
+            load_config(write_config(tmp_path, content))
+
     def test_per_account_host_overrides_default(self, tmp_path) -> None:
         content = MINIMAL.replace(
             'email = "you@example.com"',
