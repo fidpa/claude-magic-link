@@ -34,12 +34,15 @@ def address_from_link(url: str) -> str | None:
     fragment = urlsplit(url).fragment
     if ':' not in fragment:
         return None
-    encoded = fragment.rsplit(':', 1)[1]
+    # Accept both the standard and the URL-safe alphabet; validate=True so
+    # that garbage is rejected instead of silently decoding to nothing.
+    encoded = fragment.rsplit(':', 1)[1].replace('-', '+').replace('_', '/')
     padded = encoded + '=' * (-len(encoded) % 4)
     try:
-        return base64.b64decode(padded).decode('utf-8')
+        decoded = base64.b64decode(padded, validate=True).decode('utf-8')
     except (ValueError, UnicodeDecodeError):
         return None
+    return decoded or None
 
 
 def authentication_ok(
@@ -60,12 +63,14 @@ def authentication_ok(
     fd = from_domain.lower()
     for ar in trusted:
         for part in ar.split(';')[1:]:
-            p = part.strip().lower()
-            if 'dmarc=fail' in p:
+            # Exact token comparison -- a substring test would also accept
+            # e.g. header.d=mail.anthropic.com.evil.com.
+            tokens = part.strip().lower().split()
+            if 'dmarc=fail' in tokens:
                 return False
-            if 'dmarc=pass' in p and f'header.from={fd}' in p:
+            if 'dmarc=pass' in tokens and f'header.from={fd}' in tokens:
                 return True
-            if 'dkim=pass' in p and f'header.d={fd}' in p:
+            if 'dkim=pass' in tokens and f'header.d={fd}' in tokens:
                 return True
     return False
 

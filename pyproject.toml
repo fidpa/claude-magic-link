@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "claude-magic-link"
-version = "0.1.0"
+version = "0.2.0"
 description = "Auto-open Claude.ai magic links from your inbox via IMAP IDLE"
 readme = "README.md"
 license = "MIT"
@@ -36,3 +36,22 @@ claude-magic-link = "claude_magic_link.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/claude_magic_link"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "B", "SIM", "S", "UP", "I", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+# Constant commands (open, xdg-open, osascript, notify-send) with
+# pre-verified arguments; no shell involved.
+"src/claude_magic_link/opener.py" = ["S603", "S607"]

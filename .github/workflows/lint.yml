@@ -28,6 +28,34 @@ jobs:
         env:
           PYTHONPATH: src
 
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          allow-prereleases: true
+      - name: Install pytest
+        run: python -m pip install pytest
+      - name: Run tests
+        run: pytest -q
+
+  ruff:
+    name: Ruff
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          allow-prereleases: true
+      - name: Install ruff
+        run: python -m pip install ruff
+      - name: Ruff check
+        run: ruff check .
+
   version:
     name: Version Consistency
     runs-on: ubuntu-latest

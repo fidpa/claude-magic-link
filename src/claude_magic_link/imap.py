@@ -31,7 +31,7 @@ logger = logging.getLogger('claude-magic-link')
 SOCKET_TIMEOUT = 30
 MAX_MAIL_BYTES = 512 * 1024
 SEARCH_SINCE_DAYS = 1
-FROM_FILTER_DOMAIN = 'anthropic.com'
+CLOCK_SKEW_TOLERANCE = 120
 
 BACKOFF_BASE = 15.0
 BACKOFF_MAX = 300.0
@@ -43,13 +43,25 @@ def _backoff_delay(attempt: int) -> float:
     return delay + random.uniform(0, BACKOFF_JITTER)  # noqa: S311
 
 
+def effective_age(age_seconds: int | None) -> int | None:
+    """Clamp small negative ages to zero.
+
+    INTERNALDATE comes from the server clock; a server slightly ahead of
+    the local clock would otherwise make brand-new mail look invalid and
+    the link would never open (the next scan only runs on a new event).
+    """
+    if age_seconds is None or age_seconds < -CLOCK_SKEW_TOLERANCE:
+        return None
+    return max(age_seconds, 0)
+
+
 def html_body(message: email.message.EmailMessage) -> str:
     part = message.get_body(preferencelist=('html', 'plain'))
     if part is None:
         return ''
     try:
         return str(part.get_content())
-    except (LookupError, ValueError, UnicodeError) as exc:
+    except (LookupError, ValueError, UnicodeError, AttributeError, TypeError) as exc:
         logger.warning(f"Could not decode mail body ({exc})")
         return ''
 
@@ -60,7 +72,12 @@ def auth_results_of(message: email.message.EmailMessage) -> list[str]:
 
 class MailCandidate:
     __slots__ = (
-        'message_id', 'sender', 'to_addr', 'url', 'age_seconds', 'auth_results',
+        'age_seconds',
+        'auth_results',
+        'message_id',
+        'sender',
+        'to_addr',
+        'url',
     )
 
     def __init__(
@@ -161,13 +178,7 @@ class ImapIdleWorker(threading.Thread):
 
         cutoff = time.time() - SEARCH_SINCE_DAYS * 86400
         since = time.strftime('%d-%b-%Y', time.gmtime(cutoff))
-        typ, data = conn.uid(
-            'SEARCH', 'SINCE', since, 'FROM', f'"{FROM_FILTER_DOMAIN}"',
-        )
-        if typ != 'OK' or not data or not data[0]:
-            return
-
-        for uid in data[0].split():
+        for uid in self._search_uids(conn, since):
             try:
                 cand = self._build_candidate(uid)
             except Exception as exc:
@@ -177,6 +188,16 @@ class ImapIdleWorker(threading.Thread):
                 continue
             if cand is not None:
                 self.handler.handle(cand, source=f"imap:{self.account.email}")
+
+    def _search_uids(self, conn: IMAP4_SSL, since: str) -> list[bytes]:
+        uids: list[bytes] = []
+        for domain in self.config.security.trusted_sender_domains:
+            typ, data = conn.uid(
+                'SEARCH', 'SINCE', since, 'FROM', f'"{domain}"',
+            )
+            if typ == 'OK' and data and data[0]:
+                uids.extend(data[0].split())
+        return list(dict.fromkeys(uids))
 
     @staticmethod
     def _find_literal(resp: list) -> tuple[bytes, bytes] | None:
@@ -200,8 +221,8 @@ class ImapIdleWorker(threading.Thread):
             return None
         info, header_bytes = head_part
 
-        age_seconds = self._age_from_internaldate(info)
-        if age_seconds is None or age_seconds < 0:
+        age_seconds = effective_age(self._age_from_internaldate(info))
+        if age_seconds is None:
             return None
         if age_seconds > self.config.max_age_minutes * 60:
             return None

@@ -47,6 +47,19 @@ def default_config_path() -> Path:
     return base / 'claude-magic-link' / 'config.toml'
 
 
+def _warn_if_inline_password_exposed(config_path: Path, raw: dict) -> None:
+    if not any('password' in acc for acc in raw.get('accounts', [])):
+        return
+    mode = config_path.stat().st_mode & 0o777
+    if mode & 0o077:
+        print(
+            f"Warning: {config_path} contains an inline password but is "
+            f"readable by other users (mode {mode:o}). "
+            f"Run: chmod 600 {config_path}",
+            file=sys.stderr,
+        )
+
+
 def _resolve_password(account: dict) -> str:
     if 'password' in account:
         pw = str(account['password'])
@@ -73,15 +86,14 @@ def _resolve_password(account: dict) -> str:
 def load_config(path: Path | None = None) -> Config:
     config_path = path or default_config_path()
     if not config_path.is_file():
-        print(
+        raise ValueError(
             f"Config not found: {config_path}\n"
             f"Copy config.example.toml there and edit it.\n"
-            f"See: https://github.com/fidpa/claude-magic-link#configuration",
-            file=sys.stderr,
+            f"See: https://github.com/fidpa/claude-magic-link#configuration"
         )
-        raise SystemExit(1)
 
     raw = tomllib.loads(config_path.read_text(encoding='utf-8'))
+    _warn_if_inline_password_exposed(config_path, raw)
 
     imap = raw.get('imap', {})
     if 'host' not in imap:

@@ -5,13 +5,35 @@ __pycache__/
 *.egg-info/
 dist/
 build/
-*.egg
 
 # Virtual environments
 venv/
 .venv/
 
-# IDE
+# Linter / type-checker caches
+.ruff_cache/
+.mypy_cache/
+
+# dotenv environment variable files
+.env
+.env.*
+
+# Runtime config (contains IMAP credentials)
+config.toml
+
+# Logs
+*.log
+
+# Personal / marketing content (not part of the project)
+*_POST.md
+
+# Private working instructions for Claude Code, not for the public repo
+CLAUDE.md
+
+# Local agent tooling (slash commands, session settings)
+.claude/
+
+# IDE / tooling
 .idea/
 .vscode/
 *.swp
@@ -20,8 +42,3 @@ venv/
 
 # OS
 .DS_Store
-Thumbs.db
-
-# Project
-config.toml
-*.log

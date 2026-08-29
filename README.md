@@ -1,4 +1,4 @@
-# claude-magic-link
+# Claude Magic Link
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.14%2B-blue?logo=python)](https://www.python.org/)
@@ -264,6 +264,26 @@ Yes, if you enable IMAP access and use an app-specific password. Gmail supports 
 
 **Does it work with OAuth/XOAUTH2?**
 Not yet. The current version uses plain IMAP LOGIN. OAuth support would be a welcome contribution.
+
+**Why not just stay logged in?**
+Sessions expire, and with several accounts spread across browsers, profiles, and devices you end up logging in regularly anyway. This tool removes the inbox round-trip from that flow -- only the deliberate confirmation click remains.
+
+**Does it work on Windows?**
+Not yet -- the single-instance lock uses `fcntl` and browser launching uses `open`/`xdg-open`. Contributions welcome.
+
+## Development
+
+```bash
+git clone https://github.com/fidpa/claude-magic-link.git
+cd claude-magic-link
+python3.14 -m venv .venv
+.venv/bin/pip install pytest ruff
+
+.venv/bin/pytest        # run the test suite
+.venv/bin/ruff check .  # lint
+```
+
+The test suite covers the security checks (including the attack cases from [SECURITY.md](SECURITY.md)), the IMAP helpers, config loading, and state persistence -- all without a network connection.
 
 ## License
 

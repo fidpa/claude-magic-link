@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-08-29
+
+### Security
+- **Exact token matching in DMARC/DKIM result parsing** -- the previous
+  substring match accepted lookalike domains such as
+  `header.d=mail.anthropic.com.evil.com` as a pass for `mail.anthropic.com`
+- **Strict base64 validation for the recipient address in the link fragment**
+  -- invalid input previously decoded to an empty string instead of being
+  rejected; URL-safe base64 is now decoded correctly
+- Startup warning when the config file contains an inline password but is
+  readable by other users
+- State, log, and lock directories are created with mode 0700
+
+### Fixed
+- Mails whose INTERNALDATE is slightly in the future (server clock ahead of
+  the local clock) are no longer dropped; skew up to 120 s is clamped so
+  links open reliably
+- IMAP SEARCH filter now derives from `trusted_sender_domains` instead of a
+  hardcoded domain, so custom sender domains are actually found
+- Duplicate error output when the config file is missing
+- macOS notifications now render non-ASCII text correctly
+- Mails without a decodable body no longer raise an unhandled error
+- Lock file is no longer unlinked on shutdown, closing a race in which two
+  instances could hold locks on different inodes of the same path
+
+### Added
+- **Test suite** (pytest, 71 tests) covering the security checks including
+  the documented attack cases, IMAP helpers, config loading, and state
+  persistence
+- **Ruff lint job and test job** in CI
+- **PyPI publishing workflow** via GitHub Actions Trusted Publishing,
+  triggered by published GitHub releases
+- Ruff configuration and dev dependency group in `pyproject.toml`
+- FAQ entries: why not stay logged in, Windows support status
+
+### Removed
+- Internal agent tooling (`.claude/`) from the public repository
+
 ## [0.1.0] - 2026-08-29
 
 ### Added
@@ -31,5 +69,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **LaunchAgent and systemd examples** in README
 - **Security documentation** (SECURITY.md) with threat model and recommendations
 
-[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/fidpa/claude-magic-link/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/fidpa/claude-magic-link/releases/tag/v0.1.0

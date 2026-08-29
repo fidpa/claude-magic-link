@@ -41,7 +41,7 @@ def load_state() -> list[str]:
 
 def save_state(seen: list[str]) -> None:
     path = state_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     tmp = path.with_suffix('.tmp')
     try:
         tmp.write_text(json.dumps(seen[-STATE_KEEP:]), encoding='utf-8')

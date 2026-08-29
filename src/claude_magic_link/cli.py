@@ -20,7 +20,12 @@ from claude_magic_link.config import Config, load_config
 from claude_magic_link.imap import ImapIdleWorker, MailCandidate
 from claude_magic_link.opener import notify, open_in_browser
 from claude_magic_link.security import address_from_link, verify
-from claude_magic_link.state import default_state_dir, load_state, save_state, STATE_KEEP
+from claude_magic_link.state import (
+    STATE_KEEP,
+    default_state_dir,
+    load_state,
+    save_state,
+)
 
 LOG_MAX_BYTES = 1_000_000
 LOG_BACKUP_COUNT = 3
@@ -43,7 +48,7 @@ def _log_file() -> Path:
 def setup_logging(level: str) -> None:
     logger = logging.getLogger('claude-magic-link')
     log_path = _log_file()
-    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     logger.setLevel(getattr(logging, level.upper(), logging.INFO))
 
     formatter = logging.Formatter('%(asctime)s [%(levelname)s] %(message)s')
@@ -65,7 +70,7 @@ def setup_logging(level: str) -> None:
 def acquire_lock() -> bool:
     global _lock_handle
     path = _lock_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     handle = open(path, 'w', encoding='utf-8')  # noqa: SIM115
     try:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -90,8 +95,9 @@ def _release_lock() -> None:
             fcntl.flock(_lock_handle.fileno(), fcntl.LOCK_UN)
             _lock_handle.close()
         _lock_handle = None
-    with contextlib.suppress(OSError):
-        _lock_path().unlink(missing_ok=True)
+    # The lock file is deliberately left in place: unlinking it opens a
+    # window in which two instances can flock different inodes of the
+    # same path and both believe they hold the lock.
 
 
 class LinkHandler:
@@ -311,7 +317,7 @@ def main() -> int:
 
     try:
         config = load_config(args.config)
-    except (ValueError, SystemExit) as exc:
+    except ValueError as exc:
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 1
 

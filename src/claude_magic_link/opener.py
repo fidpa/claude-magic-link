@@ -58,9 +58,10 @@ def _default_open_cmd(url: str) -> list[str]:
 def notify(title: str, text: str) -> None:
     with contextlib.suppress(OSError, subprocess.SubprocessError, FileNotFoundError):
         if _SYSTEM == 'Darwin':
+            # ensure_ascii=False: AppleScript has no \uXXXX escapes
             script = (
-                f'display notification {json.dumps(text)} '
-                f'with title {json.dumps(title)}'
+                f'display notification {json.dumps(text, ensure_ascii=False)} '
+                f'with title {json.dumps(title, ensure_ascii=False)}'
             )
             subprocess.run(
                 ['osascript', '-e', script],
