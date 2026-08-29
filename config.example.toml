@@ -19,10 +19,10 @@ port = 993
 [[accounts]]
 email = "you@example.com"
 
-# Password -- exactly one of these three sources per account:
+# Password: exactly one of these three sources per account.
 # 1. Environment variable (recommended for services):
 password_env = "CLAUDE_MAGIC_LINK_PASSWORD"
-# 2. Command whose stdout is the password (recommended on desktops --
+# 2. Command whose stdout is the password (recommended on desktops,
 #    e.g. macOS Keychain or `pass`). Runs once at startup, without a
 #    shell; wrap in `sh -c '...'` if you need pipes or expansion.
 # password_cmd = "security find-generic-password -s claude-magic-link -w"

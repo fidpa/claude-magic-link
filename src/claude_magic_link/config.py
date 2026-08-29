@@ -1,4 +1,8 @@
-"""Configuration loading from TOML and environment variables."""
+"""Configuration loading from TOML.
+
+Resolves each account's password from one of three sources: an inline
+value, the stdout of a command (password_cmd), or an environment variable.
+"""
 
 from __future__ import annotations
 
@@ -146,7 +150,7 @@ def load_config(path: Path | None = None) -> Config:
         host = acc.get('host', default_host)
         if not host:
             raise ValueError(
-                f"Account {acc['email']}: no IMAP host -- set [imap] host "
+                f"Account {acc['email']}: no IMAP host; set [imap] host "
                 f"or a per-account 'host'"
             )
         accounts.append(AccountConfig(

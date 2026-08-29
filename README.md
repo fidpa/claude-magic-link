@@ -21,15 +21,15 @@ Log in to Claude.ai without touching your inbox.
 
 ## Features
 
-- **IMAP IDLE** -- push-based, opens links within seconds of arrival
-- **Multi-Account** -- watch multiple mailboxes, each with its own browser and, if needed, its own IMAP server
-- **Security-First** -- 6-layer verification (sender, HTTPS, host, path, recipient match, DMARC/DKIM)
-- **Zero Dependencies** -- pure Python standard library (3.14+)
-- **Read-Only** -- never modifies, moves, or deletes your mail
-- **Platform-Aware** -- macOS (`open -b`) and Linux (`xdg-open`) support
-- **Desktop Notifications** -- macOS and Linux (notify-send)
-- **Single Instance** -- flock-based lock prevents duplicate opens
-- **Daemon Mode** -- run continuously with auto-reconnect and exponential backoff
+- **IMAP IDLE**: push-based, opens links within seconds of arrival
+- **Multi-Account**: watch multiple mailboxes, each with its own browser and, if needed, its own IMAP server
+- **Security-First**: 6-layer verification (sender, HTTPS, host, path, recipient match, DMARC/DKIM)
+- **Zero Dependencies**: pure Python standard library (3.14+)
+- **Read-Only**: never modifies, moves, or deletes your mail
+- **Platform-Aware**: macOS (`open -b`) and Linux (`xdg-open`) support
+- **Desktop Notifications**: macOS and Linux (notify-send)
+- **Single Instance**: flock-based lock prevents duplicate opens
+- **Daemon Mode**: run continuously with auto-reconnect and exponential backoff
 
 ## Quick Start
 
@@ -80,7 +80,7 @@ password_env = "CLAUDE_MAGIC_LINK_PASSWORD"
 browser = "default"
 ```
 
-Then provide the password -- as an environment variable for a quick start, or
+Then provide the password: as an environment variable for a quick start, or
 via `password_cmd` (keychain or password manager, nothing in the environment;
 see [Configuration](#configuration)):
 
@@ -142,9 +142,9 @@ host = "imap.workmail.example"   # optional per-account override
 ```
 
 The password comes from exactly one of three sources per account, checked
-in this order: `password` (inline), `password_cmd` (stdout of a command --
-e.g. macOS Keychain or `pass` -- run once at startup without a shell; wrap
-in `sh -c '...'` for pipes), `password_env` (environment variable).
+in this order: `password` (inline), `password_cmd` (stdout of a command
+such as the macOS Keychain or `pass`, run once at startup without a shell;
+wrap in `sh -c '...'` for pipes), `password_env` (environment variable).
 
 Each account maps an email address to a browser:
 
@@ -202,8 +202,8 @@ To find your provider's authserv-id, check the `Authentication-Results` header o
 ### macOS (LaunchAgent)
 
 LaunchAgents do not inherit your shell environment. The cleanest setup is
-`password_cmd` in the config (e.g. the macOS Keychain, as shown above) --
-then the agent starts the binary directly and no password ever touches the
+`password_cmd` in the config (e.g. the macOS Keychain, as shown above):
+the agent then starts the binary directly and no password ever touches the
 plist or the environment. If you rely on `password_env` instead, point
 `ProgramArguments` at a small wrapper script that exports the variable(s)
 first (e.g. `set -a; source ~/.config/claude-magic-link/env; set +a`).
@@ -318,13 +318,13 @@ desktop notification (once per mail); nothing is opened.
 
 ## Design Decisions
 
-**Why IMAP IDLE instead of EWS/Graph API?** IMAP IDLE is provider-agnostic -- it works with Gmail, Dovecot, Exchange, Fastmail, and any standards-compliant server. EWS is Exchange-only and deprecated by Microsoft. Graph API requires Azure AD app registration. IMAP IDLE is the simplest path that works everywhere.
+**Why IMAP IDLE instead of EWS/Graph API?** IMAP IDLE is provider-agnostic: it works with Gmail, Dovecot, Exchange, Fastmail, and any standards-compliant server. EWS is Exchange-only and deprecated by Microsoft. Graph API requires Azure AD app registration. IMAP IDLE is the simplest path that works everywhere.
 
 **Why Python 3.14?** The IMAP IDLE API (`IMAP4.idle()`) was added in Python 3.14. It handles the protocol correctly (DONE, tags, unsolicited responses) without third-party libraries. This keeps the project dependency-free.
 
 **Why no auto-confirm?** Auto-confirming would make this tool a complete authentication bypass, which is a security risk. The manual confirmation step ensures a human is present.
 
-**Why `EXAMINE` instead of `SELECT`?** The tool uses `select(readonly=True)`, which sends the IMAP `EXAMINE` command. This guarantees the mailbox is never modified -- no flags are set, no messages moved or deleted.
+**Why `EXAMINE` instead of `SELECT`?** The tool uses `select(readonly=True)`, which sends the IMAP `EXAMINE` command. This guarantees the mailbox is never modified: no flags are set, no messages moved or deleted.
 
 ## FAQ
 
@@ -338,10 +338,10 @@ Yes, if you enable IMAP access and use an app-specific password. Gmail supports 
 Not yet. The current version uses plain IMAP LOGIN. OAuth support would be a welcome contribution.
 
 **Why not just stay logged in?**
-Sessions expire, and with several accounts spread across browsers, profiles, and devices you end up logging in regularly anyway. This tool removes the inbox round-trip from that flow -- only the deliberate confirmation click remains.
+Sessions expire, and with several accounts spread across browsers, profiles, and devices you end up logging in regularly anyway. This tool removes the inbox round-trip from that flow; only the deliberate confirmation click remains.
 
 **Does it work on Windows?**
-Not yet -- the single-instance lock uses `fcntl` and browser launching uses `open`/`xdg-open`. Contributions welcome.
+Not yet: the single-instance lock uses `fcntl` and browser launching uses `open`/`xdg-open`. Contributions welcome.
 
 **The mail arrives, but nothing opens (forwarded mailbox)?**
 The watcher only sees mail that stays in the watched IMAP mailbox. If your provider forwards the login mail elsewhere without keeping a copy, IMAP never sees it. Configure the rule as "keep a copy" instead of plain forwarding, or watch the destination mailbox instead.
@@ -358,7 +358,7 @@ python3.14 -m venv .venv
 .venv/bin/ruff check .  # lint
 ```
 
-The test suite covers the security checks (including the attack cases from [SECURITY.md](SECURITY.md)), the IMAP helpers, config loading, and state persistence -- all without a network connection.
+The test suite covers the security checks (including the attack cases from [SECURITY.md](SECURITY.md)), the IMAP helpers, config loading, and state persistence, all without a network connection.
 
 ## License
 
@@ -370,11 +370,11 @@ The test suite covers the security checks (including the attack cases from [SECU
 
 Marc Allgeier ([@fidpa](https://github.com/fidpa))
 
-**Why I Built This**: I manage multiple Claude.ai accounts for work and personal use. The login flow -- open email, find the link, click it, wait for the browser, confirm -- is a minor friction that adds up fast. This tool eliminates everything except the final confirmation click, which intentionally remains as a security boundary.
+**Why I Built This**: I manage multiple Claude.ai accounts for work and personal use. The login flow (open email, find the link, click it, wait for the browser, confirm) is a minor friction that adds up fast. This tool eliminates everything except the final confirmation click, which intentionally remains as a security boundary.
 
 ## See Also
 
-- [cc-telegram-bot](https://github.com/fidpa/cc-telegram-bot) -- Security-hardened Telegram bot for remote Claude Code access (24 security layers)
-- [lydia-bible-bot](https://github.com/fidpa/lydia-bible-bot) -- AI Bible study assistant for Telegram groups
-- [ubuntu-server-security](https://github.com/fidpa/ubuntu-server-security) -- Server hardening (14 components, CIS Benchmark)
-- [bash-production-toolkit](https://github.com/fidpa/bash-production-toolkit) -- Production-ready Bash libraries
+- [cc-telegram-bot](https://github.com/fidpa/cc-telegram-bot): security-hardened Telegram bot for remote Claude Code access (24 security layers)
+- [lydia-bible-bot](https://github.com/fidpa/lydia-bible-bot): AI Bible study assistant for Telegram groups
+- [ubuntu-server-security](https://github.com/fidpa/ubuntu-server-security): server hardening (14 components, CIS Benchmark)
+- [bash-production-toolkit](https://github.com/fidpa/bash-production-toolkit): production-ready Bash libraries

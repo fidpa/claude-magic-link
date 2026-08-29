@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-08-29
+
+### Changed
+- Double-hyphen asides (`--`) in README, `SECURITY.md`,
+  `config.example.toml`, code comments, and the missing-host error message
+  in `config.py` were replaced with regular punctuation (colon, semicolon,
+  comma, or parentheses); they were the same dash in worse typography
+- Module docstrings in `config.py` (now names all three password sources)
+  and `__main__.py` (was missing one)
+
 ## [0.3.1] - 2026-08-29
 
 ### Changed
@@ -102,7 +112,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **LaunchAgent and systemd examples** in README
 - **Security documentation** (SECURITY.md) with threat model and recommendations
 
-[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/fidpa/claude-magic-link/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/fidpa/claude-magic-link/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/fidpa/claude-magic-link/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/fidpa/claude-magic-link/compare/v0.1.0...v0.2.0

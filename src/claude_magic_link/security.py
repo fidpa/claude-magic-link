@@ -63,7 +63,7 @@ def authentication_ok(
     fd = from_domain.lower()
     for ar in trusted:
         for part in ar.split(';')[1:]:
-            # Exact token comparison -- a substring test would also accept
+            # Exact token comparison: a substring test would also accept
             # e.g. header.d=mail.anthropic.com.evil.com.
             tokens = part.strip().lower().split()
             if 'dmarc=fail' in tokens:

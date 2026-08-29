@@ -79,5 +79,5 @@ On top of the six checks, two limits shrink the attack surface:
 
 1. **Use app-specific passwords** for the IMAP connection where your provider supports them
 2. **Configure `trusted_authserv_suffix`** for DMARC/DKIM verification
-3. **Prefer `password_cmd`** (keychain or password manager) or environment variables for passwords, not inline config values. `password_cmd` is executed once at startup without a shell -- the config file is trusted input, so keep it writable only by you
+3. **Prefer `password_cmd`** (keychain or password manager) or environment variables for passwords, not inline config values. `password_cmd` is executed once at startup without a shell; the config file is trusted input, so keep it writable only by you
 4. **Keep the config file permissions tight**: `chmod 600 config.toml`
