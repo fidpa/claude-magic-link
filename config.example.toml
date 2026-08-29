@@ -58,7 +58,9 @@ browser = "default"
 
 # DMARC/DKIM verification (recommended).
 # Set this to the authserv-id suffix of your mail provider's incoming
-# MTA. Only Authentication-Results headers from this system are trusted.
+# MTA. Authentication-Results headers are matched by this suffix; fail
+# verdicts veto before any pass counts, regardless of header order (see
+# the trust anchor in SECURITY.md).
 # Leave empty to skip verification (less secure but works with any provider).
 # Example: "mailhosting.example.com"
 trusted_authserv_suffix = ""

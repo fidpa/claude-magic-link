@@ -3,4 +3,4 @@
 Magic links auto-open in the right browser via IMAP IDLE.
 """
 
-__version__ = "0.3.2"
+__version__ = "0.3.3"

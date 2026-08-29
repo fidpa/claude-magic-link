@@ -7,7 +7,8 @@ Security model (all checks must pass):
   4. Link path is exactly /magic-link
   5. To header matches the base64-encoded address in the link fragment
   6. DMARC or DKIM pass for the sender domain in a trusted
-     Authentication-Results header (when authserv suffix is configured)
+     Authentication-Results header (when authserv suffix is configured);
+     fail verdicts veto across all trusted headers, regardless of order
 """
 
 from __future__ import annotations
@@ -61,6 +62,10 @@ def authentication_ok(
         return False
 
     fd = from_domain.lower()
+    # Fail verdicts veto across ALL trusted headers, regardless of order:
+    # the authserv-id is attacker-controlled text, so a forged pass header
+    # must never outrank a genuine fail recorded by the provider (RFC 8601).
+    passed = False
     for ar in trusted:
         for part in ar.split(';')[1:]:
             # Exact token comparison: a substring test would also accept
@@ -68,11 +73,13 @@ def authentication_ok(
             tokens = part.strip().lower().split()
             if 'dmarc=fail' in tokens:
                 return False
+            if 'dkim=fail' in tokens and f'header.d={fd}' in tokens:
+                return False
             if 'dmarc=pass' in tokens and f'header.from={fd}' in tokens:
-                return True
+                passed = True
             if 'dkim=pass' in tokens and f'header.d={fd}' in tokens:
-                return True
-    return False
+                passed = True
+    return passed
 
 
 def verify(

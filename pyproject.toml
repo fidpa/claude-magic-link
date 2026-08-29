@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "claude-magic-link"
-version = "0.3.2"
+version = "0.3.3"
 description = "Log in to Claude.ai without touching your inbox: magic links auto-open in the right browser via IMAP IDLE"
 readme = "README.md"
 license = "MIT"

@@ -170,7 +170,7 @@ For maximum security, configure your mail provider's authserv-id:
 trusted_authserv_suffix = "mailhosting.your-provider.com"
 ```
 
-This verifies that incoming Anthropic mails actually passed DMARC/DKIM at your provider's mail server, preventing spoofed sender addresses. Without this, the tool still checks sender domain, link host/path, and recipient matching.
+This verifies that incoming Anthropic mails actually passed DMARC/DKIM at your provider's mail server, preventing spoofed sender addresses. Fail verdicts veto across all matching headers regardless of header order, so a forged pass header cannot outrank a genuine fail recorded by your provider; see the trust anchor in [SECURITY.md](SECURITY.md). Without this, the tool still checks sender domain, link host/path, and recipient matching.
 
 To find your provider's authserv-id, check the `Authentication-Results` header of any email in your inbox. The first field before the semicolon is the authserv-id.
 

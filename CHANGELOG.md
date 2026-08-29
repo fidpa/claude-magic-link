@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-08-29
+
+### Security
+- Check 6 no longer depends on `Authentication-Results` header order: fail
+  verdicts (`dmarc=fail` anywhere, `dkim=fail` for the sender domain) now
+  veto across all trusted headers before any pass is accepted. Previously a
+  forged pass header claiming the trusted authserv-id could short-circuit
+  the scan before a genuine fail below it was seen; the authserv-id is
+  attacker-controlled text and not self-authenticating (RFC 8601). The
+  documented trust anchor in `SECURITY.md` now states the residual
+  assumption: the provider strips foreign headers claiming its authserv-id
+  or records a fail verdict for spoofed mail. README and
+  `config.example.toml` describe the fail-first veto as well
+
 ## [0.3.2] - 2026-08-29
 
 ### Changed
@@ -112,7 +126,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **LaunchAgent and systemd examples** in README
 - **Security documentation** (SECURITY.md) with threat model and recommendations
 
-[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/fidpa/claude-magic-link/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/fidpa/claude-magic-link/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/fidpa/claude-magic-link/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/fidpa/claude-magic-link/compare/v0.2.0...v0.3.0

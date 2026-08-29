@@ -53,13 +53,13 @@ The `To` header address must match the base64-encoded email address embedded in 
 ## Check 6: DMARC/DKIM Verification
 
 When `trusted_authserv_suffix` is configured, the tool verifies the `Authentication-Results` headers:
-- Only headers from your mail provider's MTA are trusted (matched by authserv-id suffix)
-- DMARC or DKIM must pass for the sender domain, compared token-exact (a lookalike domain such as `mail.anthropic.com.evil.com` does not pass)
-- Any DMARC failure rejects the mail
+- Only headers whose authserv-id matches the configured suffix are evaluated
+- Fail verdicts veto first, across **all** evaluated headers and regardless of header order: any `dmarc=fail`, or a `dkim=fail` for the sender domain, rejects the mail
+- Only then must DMARC or DKIM pass for the sender domain, compared token-exact (a lookalike domain such as `mail.anthropic.com.evil.com` does not pass)
 
 This prevents spoofed `From` headers from tricking the tool. The `From` header alone is trivially forgeable; DMARC/DKIM (RFC 7489) proves the actual origin.
 
-**Note**: Headers injected by the sender themselves are ignored because only headers matching your provider's authserv-id are evaluated.
+**Trust anchor**: `Authentication-Results` is not self-authenticating. A sender can forge a header claiming your provider's authserv-id, so the suffix match alone proves nothing. The fail-first scan ensures a forged pass never outranks a genuine fail recorded by your provider. What remains assumed is that your provider either strips or renames foreign `Authentication-Results` headers claiming its own authserv-id on receipt (RFC 8601 section 5 recommends this; major providers do it), or at least records a fail verdict for spoofed mail. If your provider does neither, a forged pass header could satisfy this check on its own; Check 5 still prevents opening a link minted for someone else's account.
 
 ## Hardening Limits
 

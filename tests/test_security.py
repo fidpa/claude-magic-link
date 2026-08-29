@@ -147,6 +147,41 @@ class TestAuthenticationOk:
         ]
         assert authentication_ok(headers, ANTHROPIC, SUFFIX) is True
 
+    def test_forged_pass_before_provider_fail_rejected(self) -> None:
+        # Authentication-Results is not self-authenticating: a sender can
+        # forge a header whose authserv-id matches the trusted suffix. A
+        # genuine dmarc=fail below it must still veto.
+        headers = [
+            f'mx.{SUFFIX}; dkim=pass header.d={ANTHROPIC}',
+            f'mx.{SUFFIX}; dmarc=fail header.from={ANTHROPIC}',
+        ]
+        assert authentication_ok(headers, ANTHROPIC, SUFFIX) is False
+
+    def test_provider_fail_before_forged_pass_rejected(self) -> None:
+        headers = [
+            f'mx.{SUFFIX}; dmarc=fail header.from={ANTHROPIC}',
+            f'mx.{SUFFIX}; dkim=pass header.d={ANTHROPIC}',
+        ]
+        assert authentication_ok(headers, ANTHROPIC, SUFFIX) is False
+
+    def test_dkim_fail_without_dmarc_rejected(self) -> None:
+        # A provider that records only DKIM results writes no dmarc=fail
+        # token; the dkim=fail for the sender domain must veto instead.
+        headers = [
+            f'mx.{SUFFIX}; dkim=fail header.d={ANTHROPIC}; spf=fail',
+            f'mx.{SUFFIX}; dkim=pass header.d={ANTHROPIC}',
+        ]
+        assert authentication_ok(headers, ANTHROPIC, SUFFIX) is False
+
+    def test_dkim_fail_for_other_domain_does_not_veto(self) -> None:
+        # Multi-signature mail: a broken signature from an unrelated
+        # domain must not reject a valid one for the sender domain.
+        ar = (
+            f'mx.{SUFFIX}; dkim=fail header.d=unrelated.com; '
+            f'dkim=pass header.d={ANTHROPIC}'
+        )
+        assert authentication_ok([ar], ANTHROPIC, SUFFIX) is True
+
 
 # ── verify ───────────────────────────────────────────────────────────
 
