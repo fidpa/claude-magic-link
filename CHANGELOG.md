@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-10-02
+
+### Fixed
+- The daemon no longer goes silently deaf after the Python interpreter is
+  upgraded underneath it (e.g. `brew upgrade` replacing 3.14.7 with
+  3.14.8). The stdlib modules the mail parser loads lazily were gone, so
+  every mail was logged as `Skipping mail …: No module named
+  'email.parser'` and no link opened until a manual restart. An
+  `ImportError` while processing a mail now stops the daemon with exit
+  code 75, and the service manager (launchd `SuccessfulExit=false`,
+  systemd `Restart=`) starts a fresh process whose first scan picks up
+  the pending links
+
+### Changed
+- Documentation alignment pass after v0.5.0: the README quick start shows
+  `--check-provider`, the CLI reference quotes argparse's actual
+  `--version` line, and the `[imap]` intro comment in
+  `config.example.toml` lists `mailbox` among the per-account overrides
+  it gained in v0.4.0
+- README wording pass: the intro drops its problem/solution template,
+  feature labels state facts instead of slogans ("Security-First",
+  "Platform-Aware"), the DMARC section opens with why instead of "for
+  maximum security" and is split into two paragraphs, and stock closers
+  gave way to concrete sentences. Content unchanged, wording only
+
 ## [0.5.0] - 2026-08-29
 
 ### Added
@@ -168,7 +193,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **LaunchAgent and systemd examples** in README
 - **Security documentation** (SECURITY.md) with threat model and recommendations
 
-[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/fidpa/claude-magic-link/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/fidpa/claude-magic-link/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/fidpa/claude-magic-link/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/fidpa/claude-magic-link/compare/v0.3.3...v0.4.0

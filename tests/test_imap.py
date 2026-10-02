@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from email.message import EmailMessage
+from types import SimpleNamespace
+
+import pytest
 
 from claude_magic_link.imap import (
     CLOCK_SKEW_TOLERANCE,
     ImapIdleWorker,
+    InterpreterChanged,
     auth_results_of,
     effective_age,
     html_body,
@@ -95,3 +100,39 @@ class TestAgeFromInternaldate:
 
     def test_unparseable_returns_none(self) -> None:
         assert ImapIdleWorker._age_from_internaldate(b'garbage') is None
+
+
+class TestInterpreterChanged:
+    """A lazy stdlib import failing mid-run must stop the daemon, not loop."""
+
+    @staticmethod
+    def _worker(monkeypatch: pytest.MonkeyPatch) -> ImapIdleWorker:
+        worker = ImapIdleWorker(
+            SimpleNamespace(email='me@example.com'),  # type: ignore[arg-type]
+            SimpleNamespace(idle_duration=1),  # type: ignore[arg-type]
+            SimpleNamespace(),  # type: ignore[arg-type]
+            threading.Event(),
+        )
+        worker._conn = object()  # type: ignore[assignment]
+
+        def broken_build(_uid: bytes) -> None:
+            raise ModuleNotFoundError("No module named 'email.parser'")
+
+        monkeypatch.setattr(worker, '_search_uids', lambda _c, _s: [b'124'])
+        monkeypatch.setattr(worker, '_build_candidate', broken_build)
+        return worker
+
+    def test_scan_raises_instead_of_skipping(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        worker = self._worker(monkeypatch)
+        with pytest.raises(InterpreterChanged, match=r'email\.parser'):
+            worker._scan()
+
+    def test_run_requests_stop(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        worker = self._worker(monkeypatch)
+        monkeypatch.setattr(worker, '_connect', lambda: None)
+        monkeypatch.setattr(worker, '_close', lambda: None)
+        worker.run()
+        assert worker.stop_event.is_set()
+        assert worker.restart_reason is not None

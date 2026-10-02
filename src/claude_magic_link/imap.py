@@ -45,6 +45,16 @@ BACKOFF_MAX = 300.0
 BACKOFF_JITTER = 10.0
 
 
+class InterpreterChanged(Exception):
+    """A lazy import failed while the daemon was running.
+
+    The modules were all importable at startup, so this means the Python
+    installation was replaced underneath the process (typically a package
+    manager upgrading the interpreter in place). Every later mail would
+    fail the same way; only a fresh process recovers.
+    """
+
+
 def _backoff_delay(attempt: int) -> float:
     delay = min(BACKOFF_BASE * (2 ** attempt), BACKOFF_MAX)
     return delay + random.uniform(0, BACKOFF_JITTER)  # noqa: S311
@@ -180,6 +190,7 @@ class ImapIdleWorker(threading.Thread):
         self.handler = handler
         self.stop_event = stop_event
         self._conn: IMAP4_SSL | None = None
+        self.restart_reason: str | None = None
 
     def scan_once(self) -> None:
         self._connect()
@@ -199,6 +210,14 @@ class ImapIdleWorker(threading.Thread):
                     if self._idle_wait():
                         self._scan()
                     attempt = 0
+            except InterpreterChanged as exc:
+                self.restart_reason = str(exc)
+                logger.error(
+                    f"[imap:{self.account.email}] {exc}. Python installation "
+                    f"changed while running; exiting so the service manager "
+                    f"restarts the daemon"
+                )
+                self.stop_event.set()
             except (OSError, ssl.SSLError, IMAP4.error) as exc:
                 delay = _backoff_delay(attempt)
                 attempt += 1
@@ -250,6 +269,10 @@ class ImapIdleWorker(threading.Thread):
         for uid in self._search_uids(conn, since):
             try:
                 cand = self._build_candidate(uid)
+            except ImportError as exc:
+                raise InterpreterChanged(
+                    f"Cannot process mail {uid!r}: {exc}"
+                ) from exc
             except Exception as exc:
                 logger.error(
                     f"[imap:{self.account.email}] Skipping mail {uid!r}: {exc}"

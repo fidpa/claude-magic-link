@@ -10,9 +10,9 @@
 
 Log in to Claude.ai without touching your inbox.
 
-**The problem**: Claude.ai uses passwordless "magic link" authentication. Every login sends an email, you open it, find the link, click it, confirm. With multiple accounts this gets tedious fast.
+Claude.ai uses passwordless "magic link" authentication: every login sends an email, you open it, find the link, click it, confirm. With several accounts that round-trip gets old quickly.
 
-**The solution**: claude-magic-link watches your IMAP mailbox via IDLE (push-based, near-instant) and opens the magic link in the right browser automatically. You just confirm in the browser.
+claude-magic-link watches your IMAP mailbox via IDLE and opens the magic link in the right browser as soon as it arrives. The only step left is the confirmation click.
 
 ```
 2026-08-29 09:41:03 [INFO] [imap:you@example.com] Connected, listening via IDLE
@@ -23,10 +23,10 @@ Log in to Claude.ai without touching your inbox.
 
 - **IMAP IDLE**: push-based, opens links within seconds of arrival
 - **Multi-Account**: watch multiple mailboxes, each with its own browser and, if needed, its own IMAP server
-- **Security-First**: 6-layer verification (sender, HTTPS, host, path, recipient match, DMARC/DKIM)
+- **Verification**: six checks before anything opens (sender, HTTPS, host, path, recipient match, DMARC/DKIM)
 - **Zero Dependencies**: pure Python standard library (3.14+)
 - **Read-Only**: never modifies, moves, or deletes your mail
-- **Platform-Aware**: macOS (`open -b`) and Linux (`xdg-open`) support
+- **macOS and Linux**: browser launch via `open -b` or `xdg-open`
 - **Desktop Notifications**: macOS and Linux (notify-send)
 - **Single Instance**: flock-based lock prevents duplicate opens
 - **Daemon Mode**: run continuously with auto-reconnect and exponential backoff
@@ -89,7 +89,7 @@ export CLAUDE_MAGIC_LINK_PASSWORD="your-imap-password"
 ```
 
 The full annotated reference is [`config.example.toml`](config.example.toml);
-without a clone, fetch it directly:
+if you installed from PyPI rather than a clone, fetch it directly:
 
 ```bash
 curl -O https://raw.githubusercontent.com/fidpa/claude-magic-link/main/config.example.toml
@@ -109,6 +109,9 @@ claude-magic-link
 
 # With custom config location
 claude-magic-link --config /path/to/config.toml
+
+# One-time provider check (see "Testing your provider" in SECURITY.md)
+claude-magic-link --check-provider
 ```
 
 ## Configuration
@@ -172,14 +175,16 @@ Linux every non-default value runs as a command.
 
 ### DMARC/DKIM Verification
 
-For maximum security, configure your mail provider's authserv-id:
+The `From` header alone is easy to forge. To make the tool demand a DMARC/DKIM pass recorded by your own mail server, set your provider's authserv-id:
 
 ```toml
 [security]
 trusted_authserv_suffix = "mailhosting.your-provider.com"
 ```
 
-This verifies that incoming Anthropic mails actually passed DMARC/DKIM at your provider's mail server, preventing spoofed sender addresses. Fail verdicts veto across all matching headers regardless of header order, so a forged pass header cannot outrank a genuine fail recorded by your provider. The check is only as strong as your provider's handling of forged `Authentication-Results` headers; before relying on it, run the one-time provider fixture in [SECURITY.md](SECURITY.md) ("Testing your provider"). `claude-magic-link --check-provider` evaluates the delivered probe for you. Without this option, the tool still checks sender domain, link host/path, and recipient matching.
+With this set, a mail is only accepted if a header from your provider records a DMARC or DKIM pass for the Anthropic sender domain. Fail verdicts veto across all matching headers regardless of order, so a forged pass cannot outrank a genuine fail.
+
+The check is only as strong as your provider's handling of forged `Authentication-Results` headers. Run the one-time test in [SECURITY.md](SECURITY.md) ("Testing your provider") before relying on it; `claude-magic-link --check-provider` evaluates the delivered probe for you. Left empty, this option is skipped and the remaining checks (sender domain, link host/path, recipient match) still apply.
 
 To find your provider's authserv-id, check the `Authentication-Results` header of any email in your inbox. The first field before the semicolon is the authserv-id.
 
@@ -296,7 +301,7 @@ options:
                        mailbox and exit (see "Testing your provider")
   --max-age MAX_AGE    Only process mails younger than N minutes (default: from config)
   --verbose, -v        Enable debug logging
-  --version            Show version and exit
+  --version            show program's version number and exit
 ```
 
 ## Files
@@ -334,7 +339,7 @@ desktop notification (once per mail); nothing is opened.
 
 **Why Python 3.14?** The IMAP IDLE API (`IMAP4.idle()`) was added in Python 3.14. It handles the protocol correctly (DONE, tags, unsolicited responses) without third-party libraries. This keeps the project dependency-free.
 
-**Why no auto-confirm?** Auto-confirming would make this tool a complete authentication bypass, which is a security risk. The manual confirmation step ensures a human is present.
+**Why no auto-confirm?** Auto-confirming would turn this tool into a complete authentication bypass. The confirmation click stays manual so that no login happens without a human present.
 
 **Why `EXAMINE` instead of `SELECT`?** The tool uses `select(readonly=True)`, which sends the IMAP `EXAMINE` command. This guarantees the mailbox is never modified: no flags are set, no messages moved or deleted.
 
@@ -353,7 +358,7 @@ Not yet. The current version uses plain IMAP LOGIN. OAuth support would be a wel
 Sessions expire, and with several accounts spread across browsers, profiles, and devices you end up logging in regularly anyway. This tool removes the inbox round-trip from that flow; only the deliberate confirmation click remains.
 
 **Does it work on Windows?**
-Not yet: the single-instance lock uses `fcntl` and browser launching uses `open`/`xdg-open`. Contributions welcome.
+Not yet: the single-instance lock uses `fcntl` and browser launching uses `open`/`xdg-open`; a port would have to replace both.
 
 **The mail arrives, but nothing opens (forwarded mailbox)?**
 The watcher only sees mail that stays in the watched IMAP mailbox. If your provider forwards the login mail elsewhere without keeping a copy, IMAP never sees it. Configure the rule as "keep a copy" instead of plain forwarding, or watch the destination mailbox instead.
@@ -385,7 +390,7 @@ The test suite covers the security checks (including the attack cases from [SECU
 
 Marc Allgeier ([@fidpa](https://github.com/fidpa))
 
-**Why I Built This**: I manage multiple Claude.ai accounts for work and personal use. The login flow (open email, find the link, click it, wait for the browser, confirm) is a minor friction that adds up fast. This tool eliminates everything except the final confirmation click, which intentionally remains as a security boundary.
+**Why I Built This**: I manage multiple Claude.ai accounts for work and personal use. Each login is a small detour through a mailbox, and across accounts and devices those detours add up. This tool cuts the flow down to that final click in the browser; the click itself is deliberate, see "Why no auto-confirm?" above.
 
 ## See Also
 

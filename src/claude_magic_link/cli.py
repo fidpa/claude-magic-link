@@ -33,6 +33,7 @@ from claude_magic_link.state import (
 
 LOG_MAX_BYTES = 1_000_000
 LOG_BACKUP_COUNT = 3
+EXIT_RESTART_REQUIRED = 75  # EX_TEMPFAIL
 
 _lock_handle = None
 
@@ -252,6 +253,12 @@ def run_daemon(
         worker.join(timeout=config.idle_duration + 2)
         if worker.is_alive():
             logger.debug(f"[imap:{worker.account.email}] still alive at shutdown")
+
+    if any(worker.restart_reason for worker in workers):
+        # Non-zero on purpose: launchd (KeepAlive/SuccessfulExit=false) and
+        # systemd (Restart=on-failure) only restart a daemon that failed.
+        logger.info('Stopped, restart required')
+        return EXIT_RESTART_REQUIRED
 
     logger.info('Stopped')
     return 0

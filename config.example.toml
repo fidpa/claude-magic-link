@@ -6,8 +6,8 @@
 
 # ── IMAP Server ──────────────────────────────────────────────────────
 # Default server for all accounts. Individual accounts can override it
-# with their own 'host' / 'port' (see below), e.g. to watch mailboxes
-# at different providers from one instance.
+# with their own 'host' / 'port' / 'mailbox' (see below), e.g. to watch
+# mailboxes at different providers from one instance.
 [imap]
 host = "imap.example.com"
 port = 993
