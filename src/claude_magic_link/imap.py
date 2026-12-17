@@ -60,6 +60,22 @@ def _backoff_delay(attempt: int) -> float:
     return delay + random.uniform(0, BACKOFF_JITTER)  # noqa: S311
 
 
+def open_imap(account: AccountConfig) -> IMAP4_SSL:
+    """Open a TLS connection that verifies the server certificate.
+
+    Without an explicit context, imaplib falls back to
+    ssl._create_stdlib_context(), which checks neither the certificate
+    chain nor the hostname: anyone on the network path could present
+    their own certificate and receive the IMAP password on LOGIN.
+    create_default_context() requires a valid chain from the system
+    trust store and a matching hostname.
+    """
+    return IMAP4_SSL(
+        account.host, account.port,
+        ssl_context=ssl.create_default_context(), timeout=SOCKET_TIMEOUT,
+    )
+
+
 def effective_age(age_seconds: int | None) -> int | None:
     """Clamp small negative ages to zero.
 
@@ -124,7 +140,7 @@ def check_provider_probe(account: AccountConfig, config: Config) -> tuple[str, s
     ('no-probe', detail): nothing to evaluate.
     Read-only like the watcher (EXAMINE, BODY.PEEK).
     """
-    conn = IMAP4_SSL(account.host, account.port, timeout=SOCKET_TIMEOUT)
+    conn = open_imap(account)
     try:
         conn.login(account.email, account.password)
         typ, _ = conn.select(account.mailbox, readonly=True)
@@ -230,9 +246,7 @@ class ImapIdleWorker(threading.Thread):
                 self._close()
 
     def _connect(self) -> None:
-        self._conn = IMAP4_SSL(
-            self.account.host, self.account.port, timeout=SOCKET_TIMEOUT,
-        )
+        self._conn = open_imap(self.account)
         self._conn.login(self.account.email, self.account.password)
         typ, _ = self._conn.select(self.account.mailbox, readonly=True)
         if typ != 'OK':

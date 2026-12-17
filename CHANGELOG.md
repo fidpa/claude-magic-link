@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-17
+
+### Security
+- **Anyone able to intercept the IMAP connection could collect the IMAP
+  password.** Up to 0.5.1 both the watcher (`ImapIdleWorker._connect()`)
+  and `--check-provider` (`check_provider_probe()`) opened `IMAP4_SSL`
+  without an explicit context, and imaplib's default context checks
+  neither the certificate chain nor the hostname. A party on the network
+  path (a hostile Wi-Fi, a compromised router, spoofed DNS) could present
+  a self-signed certificate and receive the username and password on
+  LOGIN, and with them the magic links in the mailbox. Both paths now
+  share `open_imap()` in `imap.py`, which uses
+  `ssl.create_default_context()` (`CERT_REQUIRED`, hostname check, system
+  trust store); a server with a self-signed certificate is rejected
+  before any credential is sent. Reported privately by Gil. Upgrading is
+  recommended for every installation
+
+### Upgrade notes
+- Two setups that connected up to 0.5.1 now fail with
+  `CERTIFICATE_VERIFY_FAILED`: an IMAP server with a self-signed or
+  private-CA certificate, and a python.org-installer Python on macOS
+  whose `Install Certificates.command` was never run (Homebrew Python is
+  not affected). Both were connecting without any certificate check
+
 ## [0.5.1] - 2026-10-02
 
 ### Fixed
@@ -193,7 +217,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **LaunchAgent and systemd examples** in README
 - **Security documentation** (SECURITY.md) with threat model and recommendations
 
-[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/fidpa/claude-magic-link/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/fidpa/claude-magic-link/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/fidpa/claude-magic-link/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/fidpa/claude-magic-link/compare/v0.4.0...v0.4.1

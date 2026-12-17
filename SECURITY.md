@@ -95,7 +95,7 @@ On top of the six checks, two limits shrink the attack surface:
 - **Compromised IMAP credentials**: If an attacker has your IMAP password, they can read the magic link themselves
 - **Compromised mail server**: If the mail server itself is compromised, all bets are off
 - **Local machine access**: Someone with access to your machine can read the state file or intercept the browser launch
-- **Man-in-the-middle on IMAP**: Use TLS (port 993) and verify your provider's certificate
+- **A compromised certificate authority**: IMAP connections use TLS and verify the server certificate against the system trust store, including the hostname. A server presenting a self-signed certificate is rejected before any credential is sent, but a certificate wrongly issued by a trusted CA is not detected
 
 ## Recommendations
 

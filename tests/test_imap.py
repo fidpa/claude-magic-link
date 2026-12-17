@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+import ssl
 import threading
 import time
 from email.message import EmailMessage
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
+from claude_magic_link import imap as imap_module
 from claude_magic_link.imap import (
     CLOCK_SKEW_TOLERANCE,
     ImapIdleWorker,
     InterpreterChanged,
     auth_results_of,
+    check_provider_probe,
     effective_age,
     html_body,
 )
@@ -100,6 +104,67 @@ class TestAgeFromInternaldate:
 
     def test_unparseable_returns_none(self) -> None:
         assert ImapIdleWorker._age_from_internaldate(b'garbage') is None
+
+
+class TestTlsVerification:
+    """Every IMAP connection must verify the server certificate.
+
+    imaplib's default context checks neither chain nor hostname, so a
+    connection opened without an explicit context would hand the
+    password to any server on the network path.
+    """
+
+    class _Captured(Exception):
+        pass
+
+    @pytest.fixture
+    def captured(self, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+        calls: list[dict[str, Any]] = []
+
+        def fake_imap4_ssl(*args: Any, **kwargs: Any) -> None:
+            calls.append({'args': args, **kwargs})
+            raise self._Captured
+
+        monkeypatch.setattr(imap_module, 'IMAP4_SSL', fake_imap4_ssl)
+        return calls
+
+    @staticmethod
+    def _account() -> SimpleNamespace:
+        return SimpleNamespace(
+            host='imap.example.com', port=993, email='me@example.com',
+            password='x', mailbox='INBOX',  # noqa: S106
+        )
+
+    @staticmethod
+    def _assert_verifying(call: dict[str, Any]) -> None:
+        context = call.get('ssl_context')
+        assert isinstance(context, ssl.SSLContext)
+        assert context.verify_mode == ssl.CERT_REQUIRED
+        assert context.check_hostname is True
+        assert call['args'] == ('imap.example.com', 993)
+
+    def test_watcher_connection_verifies(
+        self, captured: list[dict[str, Any]],
+    ) -> None:
+        worker = ImapIdleWorker(
+            self._account(),  # type: ignore[arg-type]
+            SimpleNamespace(),  # type: ignore[arg-type]
+            SimpleNamespace(),  # type: ignore[arg-type]
+            threading.Event(),
+        )
+        with pytest.raises(self._Captured):
+            worker._connect()
+        self._assert_verifying(captured[0])
+
+    def test_check_provider_connection_verifies(
+        self, captured: list[dict[str, Any]],
+    ) -> None:
+        with pytest.raises(self._Captured):
+            check_provider_probe(
+                self._account(),  # type: ignore[arg-type]
+                SimpleNamespace(),  # type: ignore[arg-type]
+            )
+        self._assert_verifying(captured[0])
 
 
 class TestInterpreterChanged:
