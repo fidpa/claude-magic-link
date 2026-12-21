@@ -183,6 +183,127 @@ class TestAuthenticationOk:
         )
         assert authentication_ok([ar], ANTHROPIC, SUFFIX) is True
 
+    def test_semicolon_in_comment_accepted(self) -> None:
+        # Header layout as written by OpenDKIM. Splitting at the semicolon
+        # inside the comment separated dkim=pass from its header.d.
+        ar = (
+            f'mx.{SUFFIX};\n\tdkim=pass (2048-bit key; unprotected) '
+            f'header.d={ANTHROPIC} header.i=@{ANTHROPIC} '
+            f'header.a=rsa-sha256 header.s=s1 header.b=abcdefgh;\n'
+            f'\tdkim-atps=neutral'
+        )
+        assert authentication_ok([ar], ANTHROPIC, SUFFIX) is True
+
+    def test_dkim_fail_with_semicolon_in_comment_vetoes(self) -> None:
+        headers = [
+            f'mx.{SUFFIX}; dkim=fail reason="verification failed; bad hash" '
+            f'(2048-bit key; unprotected) header.d={ANTHROPIC}',
+            f'mx.{SUFFIX}; dkim=pass header.d={ANTHROPIC}',
+        ]
+        assert authentication_ok(headers, ANTHROPIC, SUFFIX) is False
+
+    def test_pass_inside_comment_ignored(self) -> None:
+        ar = (
+            f'mx.{SUFFIX}; spf=pass (sender x; dkim=pass '
+            f'header.d={ANTHROPIC} ; y) smtp.mailfrom=evil.com'
+        )
+        assert authentication_ok([ar], ANTHROPIC, SUFFIX) is False
+
+    def test_pass_inside_nested_or_escaped_comment_ignored(self) -> None:
+        for comment in (
+            f'(a (b) ; dkim=pass header.d={ANTHROPIC} ; c)',
+            rf'(a \) ; dkim=pass header.d={ANTHROPIC} ; c)',
+        ):
+            ar = f'mx.{SUFFIX}; spf=pass {comment} smtp.mailfrom=evil.com'
+            assert authentication_ok([ar], ANTHROPIC, SUFFIX) is False
+
+    def test_pass_inside_quoted_string_ignored(self) -> None:
+        ar = (
+            f'mx.{SUFFIX}; spf=pass reason="x; dkim=pass '
+            f'header.d={ANTHROPIC} ; y" smtp.mailfrom=evil.com'
+        )
+        assert authentication_ok([ar], ANTHROPIC, SUFFIX) is False
+
+    def test_escaped_quote_does_not_end_quoted_string(self) -> None:
+        ar = (
+            f'mx.{SUFFIX}; spf=pass reason="a \\" ; dkim=pass '
+            f'header.d={ANTHROPIC} ; \\" b"'
+        )
+        assert authentication_ok([ar], ANTHROPIC, SUFFIX) is False
+
+    def test_standalone_quoted_strings_are_not_verdicts(self) -> None:
+        ar = f'mx.{SUFFIX}; "dkim=pass" "header.d={ANTHROPIC}"'
+        assert authentication_ok([ar], ANTHROPIC, SUFFIX) is False
+
+    def test_comment_separates_tokens(self) -> None:
+        ok = f'mx.{SUFFIX}; dmarc=pass(p=REJECT)header.from={ANTHROPIC}'
+        assert authentication_ok([ok], ANTHROPIC, SUFFIX) is True
+        fail = f'mx.{SUFFIX}; dmarc=fail(p=REJECT) header.from={ANTHROPIC}'
+        assert authentication_ok([fail, ok], ANTHROPIC, SUFFIX) is False
+
+    def test_several_domains_in_one_verdict_are_ambiguous(self) -> None:
+        ar = (
+            f'mx.{SUFFIX}; dkim=pass header.d=evil.com '
+            f'header.i=x header.d={ANTHROPIC}'
+        )
+        assert authentication_ok([ar], ANTHROPIC, SUFFIX) is False
+
+    def test_unusual_fail_notations_veto(self) -> None:
+        genuine_pass = f'mx.{SUFFIX}; dkim=pass header.d={ANTHROPIC}'
+        for fail in (
+            f'mx.{SUFFIX}; dmarc = fail header.from={ANTHROPIC}',
+            f'mx.{SUFFIX}; dkim=fail header.d="{ANTHROPIC}"',
+            f'mx.{SUFFIX}; dkim (x) = fail header.d = {ANTHROPIC}',
+            f'(note; x) mx.{SUFFIX}; dmarc=fail header.from={ANTHROPIC}',
+            f'mx.{SUFFIX}(note); dmarc=fail header.from={ANTHROPIC}',
+            f'MX.{SUFFIX.upper()}; dmarc=fail header.from={ANTHROPIC}',
+        ):
+            assert authentication_ok(
+                [fail, genuine_pass], ANTHROPIC, SUFFIX,
+            ) is False, fail
+
+    def test_unusual_authserv_id_cannot_grant_a_pass(self) -> None:
+        for head in (
+            f'(x) mx.{SUFFIX}',
+            f'MX.{SUFFIX.upper()}',
+            f'evil.com(mx.{SUFFIX} ;) mx.{SUFFIX}',
+        ):
+            ar = f'{head}; dkim=pass header.d={ANTHROPIC}'
+            assert authentication_ok([ar], ANTHROPIC, SUFFIX) is False
+
+    def test_foreign_fail_mentioning_suffix_does_not_veto(self) -> None:
+        # Typical for forwarded mail: the header of an earlier hop.
+        genuine_pass = f'mx.{SUFFIX}; dkim=pass header.d={ANTHROPIC}'
+        for foreign in (
+            f'mx.{SUFFIX}.relay.example; dmarc=fail header.from={ANTHROPIC}',
+            f'spf=pass smtp.mailfrom=srs@mx.{SUFFIX}; dmarc=fail',
+        ):
+            assert authentication_ok(
+                [genuine_pass, foreign], ANTHROPIC, SUFFIX,
+            ) is True, foreign
+
+    def test_malformed_header_with_leading_comment_rejected(self) -> None:
+        headers = [
+            f'(a; b) mx.{SUFFIX}; spf=pass (x; dmarc=fail',
+            f'mx.{SUFFIX}; dkim=pass header.d={ANTHROPIC}',
+        ]
+        assert authentication_ok(headers, ANTHROPIC, SUFFIX) is False
+
+    def test_folded_authserv_id_accepted(self) -> None:
+        ar = f'mx.{SUFFIX}\r\n\t1; dkim=pass header.d={ANTHROPIC}'
+        assert authentication_ok([ar], ANTHROPIC, SUFFIX) is True
+
+    def test_unterminated_comment_or_quote_rejected(self) -> None:
+        # An opened comment hides everything after it. A second header
+        # with a pass must not benefit from the hidden fail.
+        for opener in ('(', '"'):
+            headers = [
+                f'mx.{SUFFIX}; spf=pass {opener}x; '
+                f'dmarc=fail header.from={ANTHROPIC}',
+                f'mx.{SUFFIX}; dkim=pass header.d={ANTHROPIC}',
+            ]
+            assert authentication_ok(headers, ANTHROPIC, SUFFIX) is False
+
 
 # ── forged_pass_usable ───────────────────────────────────────────────
 
@@ -202,6 +323,10 @@ class TestForgedPassUsable:
         # A provider that refolds or changes case has not stripped the
         # forged header; it must still count as usable.
         ar = f'MX.{SUFFIX};  DKIM=PASS   HEADER.D={ANTHROPIC.upper()}'
+        assert forged_pass_usable([ar], self.DOMAINS, SUFFIX) is True
+
+    def test_semicolon_in_comment_still_detected(self) -> None:
+        ar = f'mx.{SUFFIX}; dkim=pass (a; b) header.d={ANTHROPIC}'
         assert forged_pass_usable([ar], self.DOMAINS, SUFFIX) is True
 
     def test_fail_verdict_does_not_rescue(self) -> None:

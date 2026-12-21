@@ -55,6 +55,9 @@ browser = "default"
 # host = "imap.workmail.example"
 # port = 993
 # mailbox = "Claude"
+# A mailbox at another provider also needs that provider's authserv-id
+# (overrides trusted_authserv_suffix in [security] for this account):
+# trusted_authserv_suffix = "mx.workmail.example"
 
 # ── Security ─────────────────────────────────────────────────────────
 [security]

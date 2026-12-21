@@ -13,6 +13,7 @@ import platform
 import signal
 import sys
 import threading
+from dataclasses import replace
 from pathlib import Path
 from types import FrameType
 
@@ -127,9 +128,10 @@ class LinkHandler:
             return message_id in self._seen
 
     def _reject_reason(self, cand: MailCandidate) -> str | None:
-        reason = verify(
-            cand.sender, cand.url, cand.auth_results, self.config.security,
+        security = replace(
+            self.config.security, trusted_authserv_suffix=cand.authserv_suffix,
         )
+        reason = verify(cand.sender, cand.url, cand.auth_results, security)
         if reason:
             return reason
 
@@ -267,23 +269,32 @@ def run_daemon(
 def run_check_provider(config: Config) -> int:
     """Report the onboarding-probe verdict per account.
 
-    Exit codes: 0 all accounts safe, 1 at least one unsafe, 2 not
-    conclusive (no suffix configured, no probe found, or an error).
+    Exit codes: 0 all accounts safe, 1 at least one unsafe (takes
+    precedence), 2 not conclusive for at least one account (no suffix
+    configured, no probe found, or an error).
     """
-    if not config.security.trusted_authserv_suffix:
+    if not any(acc.trusted_authserv_suffix for acc in config.accounts):
         print(
             'Nothing to check: trusted_authserv_suffix is not configured.',
             file=sys.stderr,
         )
         return 2
 
-    worst = 0
+    unsafe = False
+    inconclusive = False
     for account in config.accounts:
+        if not account.trusted_authserv_suffix:
+            print(
+                f"{account.email}: NOT CHECKED (no trusted_authserv_suffix "
+                f"for this account)"
+            )
+            inconclusive = True
+            continue
         try:
             status, detail = check_provider_probe(account, config)
         except Exception as exc:
             print(f"{account.email}: ERROR ({exc})")
-            worst = max(worst, 2)
+            inconclusive = True
             continue
         if status == 'unsafe':
             print(
@@ -291,7 +302,7 @@ def run_check_provider(config: Config) -> int:
                 f"not strip forged Authentication-Results headers; do not "
                 f"rely on auto-open for this mailbox."
             )
-            worst = max(worst, 1)
+            unsafe = True
         elif status == 'safe':
             print(f"{account.email}: OK ({detail})")
         else:
@@ -300,8 +311,27 @@ def run_check_provider(config: Config) -> int:
                 f"from SECURITY.md first; its subject must contain "
                 f"'claude-magic-link-probe'."
             )
-            worst = max(worst, 2)
-    return worst
+            inconclusive = True
+    if unsafe:
+        return 1
+    return 2 if inconclusive else 0
+
+
+def warn_unverified_accounts(config: Config) -> None:
+    """Warn when only some of the accounts verify DMARC/DKIM.
+
+    The suffix belongs to the mailbox a mail is found in, not to the
+    address in its To header: a mail for a protected address that lands
+    in an unprotected mailbox is accepted without Check 6.
+    """
+    unverified = [
+        acc.email for acc in config.accounts if not acc.trusted_authserv_suffix
+    ]
+    if unverified and len(unverified) < len(config.accounts):
+        logging.getLogger('claude-magic-link').warning(
+            f"No trusted_authserv_suffix for {', '.join(unverified)}: mail "
+            f"found there is opened without DMARC/DKIM verification"
+        )
 
 
 def positive_int(value: str) -> int:
@@ -377,7 +407,8 @@ def main() -> int:
         config = load_config(args.config)
     except ValueError as exc:
         print(f"Configuration error: {exc}", file=sys.stderr)
-        return 1
+        # For --check-provider, 1 is reserved for a surviving forged pass.
+        return 2 if args.check_provider else 1
 
     if log_level:
         config.log_level = log_level
@@ -391,6 +422,7 @@ def main() -> int:
     logger.info(
         f"Config: {len(config.accounts)} account(s), IMAP {endpoints}"
     )
+    warn_unverified_accounts(config)
 
     if args.check_provider:
         return run_check_provider(config)

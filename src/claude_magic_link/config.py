@@ -26,6 +26,7 @@ class AccountConfig:
     host: str = ''
     port: int = 993
     mailbox: str = 'INBOX'
+    trusted_authserv_suffix: str = ''
 
 
 @dataclass
@@ -145,6 +146,9 @@ def load_config(path: Path | None = None) -> Config:
     default_port = imap.get('port', 993)
     default_mailbox = imap.get('mailbox', 'INBOX')
 
+    sec_raw = raw.get('security', {})
+    default_suffix = sec_raw.get('trusted_authserv_suffix', '')
+
     accounts = []
     for acc in raw.get('accounts', []):
         if 'email' not in acc:
@@ -160,6 +164,12 @@ def load_config(path: Path | None = None) -> Config:
             raise ValueError(
                 f"Account {acc['email']}: 'mailbox' must not be empty"
             )
+        suffix = acc.get('trusted_authserv_suffix', default_suffix)
+        if default_suffix and not suffix:
+            raise ValueError(
+                f"Account {acc['email']}: 'trusted_authserv_suffix' must not "
+                f"be empty while [security] sets one"
+            )
         accounts.append(AccountConfig(
             email=acc['email'],
             password=_resolve_password(acc),
@@ -167,18 +177,18 @@ def load_config(path: Path | None = None) -> Config:
             host=host,
             port=acc.get('port', default_port),
             mailbox=mailbox,
+            trusted_authserv_suffix=suffix,
         ))
     if not accounts:
         raise ValueError("Config: at least one [[accounts]] entry is required")
 
-    sec_raw = raw.get('security', {})
     security = SecurityConfig(
         trusted_sender_domains=tuple(
             sec_raw.get('trusted_sender_domains', ['mail.anthropic.com'])
         ),
         allowed_link_host=sec_raw.get('allowed_link_host', 'claude.ai'),
         allowed_link_path=sec_raw.get('allowed_link_path', '/magic-link'),
-        trusted_authserv_suffix=sec_raw.get('trusted_authserv_suffix', ''),
+        trusted_authserv_suffix=default_suffix,
     )
 
     general = raw.get('general', {})

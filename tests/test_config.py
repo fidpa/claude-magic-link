@@ -111,6 +111,36 @@ host = "imap.work.example"
         assert config.accounts[0].host == 'imap.example.com'
         assert config.accounts[1].host == 'imap.work.example'
 
+    def test_authserv_suffix_inherited_and_overridden(self, tmp_path) -> None:
+        content = MINIMAL + '''
+[[accounts]]
+email = "work@example.com"
+password = "secret2"
+host = "imap.work.example"
+trusted_authserv_suffix = "mx.work.example"
+
+[security]
+trusted_authserv_suffix = "mx.example.com"
+'''
+        config = load_config(write_config(tmp_path, content))
+        assert config.accounts[0].trusted_authserv_suffix == 'mx.example.com'
+        assert config.accounts[1].trusted_authserv_suffix == 'mx.work.example'
+
+    def test_authserv_suffix_only_on_account(self, tmp_path) -> None:
+        content = MINIMAL + 'trusted_authserv_suffix = "mx.example.com"\n'
+        config = load_config(write_config(tmp_path, content))
+        assert config.accounts[0].trusted_authserv_suffix == 'mx.example.com'
+        assert config.security.trusted_authserv_suffix == ''
+
+    def test_empty_authserv_suffix_cannot_disable_check(self, tmp_path) -> None:
+        content = MINIMAL + '''trusted_authserv_suffix = ""
+
+[security]
+trusted_authserv_suffix = "mx.example.com"
+'''
+        with pytest.raises(ValueError, match='trusted_authserv_suffix'):
+            load_config(write_config(tmp_path, content))
+
     def test_account_without_email(self, tmp_path) -> None:
         content = MINIMAL.replace('email = "you@example.com"', '')
         with pytest.raises(ValueError, match='email'):

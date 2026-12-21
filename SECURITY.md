@@ -52,34 +52,40 @@ The `To` header address must match the base64-encoded email address embedded in 
 
 ## Check 6: DMARC/DKIM Verification
 
-When `trusted_authserv_suffix` is configured, the tool verifies the `Authentication-Results` headers:
-- Only headers whose authserv-id matches the configured suffix are evaluated
+When `trusted_authserv_suffix` is configured (in `[security]`, or per account for mailboxes at different providers), the tool verifies the `Authentication-Results` headers:
+- Only headers whose authserv-id matches the suffix of the mailbox the mail was found in are evaluated
+- The raw header value is parsed. RFC 2047 encoded words are not decoded, because the header quotes sender-controlled addresses and decoding could turn them into verdicts
+- Comments and quoted strings are never read as verdicts; a header with an unterminated one rejects the mail, because a fail verdict could be hidden behind it
+- The suffix is compared with the end of the authserv-id: `mx.example.com` also accepts `x.mx.example.com` and `evilmx.example.com`, so configure it as completely as your provider allows. For a pass the comparison is case-sensitive and accepts only the plain form; for a fail, case and comments are ignored
+- A mail whose header section contains a bare CR or a bare LF is skipped, because the provider and this tool could disagree on where a header starts
 - Fail verdicts veto first, across **all** evaluated headers and regardless of header order: any `dmarc=fail`, or a `dkim=fail` for the sender domain, rejects the mail
 - Only then must DMARC or DKIM pass for the sender domain, compared token-exact (a lookalike domain such as `mail.anthropic.com.evil.com` does not pass)
 
 This prevents spoofed `From` headers from tricking the tool. The `From` header alone is trivially forgeable; DMARC/DKIM (RFC 7489) proves the actual origin.
 
-**Trust boundary**: `Authentication-Results` is not self-authenticating. A sender can forge a header claiming your provider's authserv-id, so the suffix match alone proves nothing. The fail-first scan handles contradictions (a forged pass never outranks a recorded fail), but it cannot prove that a lone pass came from the trusted hop: if your provider neither strips foreign headers claiming its own authserv-id on receipt (RFC 8601 section 5 recommends this; major providers do it) nor records a verdict of its own, a single forged pass header with no honest verdict next to it satisfies this check. That provider behavior IS the security boundary of Check 6, and it is testable; run the fixture below once before relying on the check. Independently of all this, Check 5 prevents opening a link minted for someone else's account.
+**Trust boundary**: `Authentication-Results` is not self-authenticating. A sender can forge a header claiming your provider's authserv-id, so the suffix match alone proves nothing. The fail-first scan handles contradictions (a forged pass never outranks a recorded fail), but it cannot prove that a lone pass came from the trusted hop: if your provider neither strips foreign headers claiming its own authserv-id on receipt (RFC 8601 section 5 recommends this; major providers do it) nor records a verdict of its own, a single forged pass header with no honest verdict next to it satisfies this check. That provider behavior IS the security boundary of Check 6, and it is testable; run the fixture below once before relying on the check. The provider must also escape sender-controlled values it copies into its own header (such as `header.i` from the DKIM signature): a semicolon, parenthesis or quotation mark copied there unescaped is indistinguishable from genuine syntax and can add a pass or hide a fail, and neither this tool nor the fixture can detect it. Independently of all this, Check 5 prevents opening a link minted for someone else's account.
 
 ### Testing your provider (onboarding fixture)
 
 Once per provider, before trusting Check 6, send yourself a probe that carries a forged pass and see what arrives:
 
-1. From an **external** account (not hosted at your provider), send a mail whose subject contains `claude-magic-link-probe` and that already contains this header. Any client or tool that can inject a raw header works (e.g. `swaks --header '...'` via the external account's SMTP). Send it to **two** destinations: the watched address, and a control mailbox at a **different** provider where you can view raw headers.
+1. From an **external** account (not hosted at your provider), send a mail whose subject contains `claude-magic-link-probe` and that already contains these three headers. Any client or tool that can inject raw headers works (e.g. `swaks --add-header '...'`, once per header, via the external account's SMTP). Send it to **two** destinations: the watched address, and a control mailbox at a **different** provider where you can view raw headers.
 
    ```
    Authentication-Results: mx.your-provider.example; dkim=pass header.d=mail.anthropic.com
+   Authentication-Results: mx.your-provider.example; dmarc=pass header.from=mail.anthropic.com
+   Authentication-Results: x.mx.your-provider.example; dkim=pass header.d=mail.anthropic.com
    ```
 
-   Use your provider's real authserv-id: the first field of the `Authentication-Results` header in any mail you legitimately received.
+   Use your provider's real authserv-id: the first field of the `Authentication-Results` header in any mail you legitimately received. The second and third header matter because a provider may strip only its exact authserv-id, or only headers with a DKIM result, while the suffix match accepts all three.
 
-2. Check the **control copy** first. If the forged header is missing there too, the *sending* path stripped it and the probe proves nothing about your provider; the test is void. Repeat with a sending path that preserves the injected header (a different external account, or a tool speaking SMTP directly).
+2. Check the **control copy** first. If a forged header is missing there too, the *sending* path stripped it and the probe proves nothing about your provider; the test is void. Repeat with a sending path that preserves the injected header (a different external account, or a tool speaking SMTP directly).
 
 3. Only then judge the **watched copy**:
    - No `Authentication-Results` header claiming your provider's authserv-id is present (gone, or renamed to something like `X-Original-Authentication-Results`): the boundary holds, Check 6 is meaningful.
    - Any such header is **still present and usable**, however reformatted: your provider cannot make Check 6 trustworthy, because forged and genuine verdicts are indistinguishable from inside the message. Do not rely on auto-open for this mailbox. Checks 1-5 still apply, but the spoofed-sender protection of Check 6 is gone. Refolded lines, changed whitespace, or changed case do **not** count as stripping; the parser matches tokens case-insensitively, so a reformatted forged header passes verification just the same.
 
-Step 3 can be automated: `claude-magic-link --check-provider` searches each watched mailbox for probes (subject containing `claude-magic-link-probe`, at most 7 days old) and applies the same token parser the watcher uses, so "usable, however reformatted" is judged exactly as verification would. Exit code 0 means every account is safe, 1 means at least one forged pass survived, 2 means the test was not conclusive (no probe found, or an error). The control-copy check in step 2 stays manual; the tool cannot see the sending hop.
+Step 3 can be automated: `claude-magic-link --check-provider` searches each watched mailbox for probes (subject containing `claude-magic-link-probe`, at most 7 days old) and applies the same token parser the watcher uses, so "usable, however reformatted" is judged exactly as verification would. Exit code 0 means every account is safe, 1 means at least one forged pass survived (this takes precedence), 2 means the test was not conclusive for at least one account (no probe found, no suffix set, or an error). The control-copy check in step 2 stays manual; the tool cannot see the sending hop.
 
 A provider that answers spoofed mail with its own fail verdict also protects you in practice (the fail-first veto fires), but the fixture tests the stronger property: that a forged pass cannot even be present on delivery.
 

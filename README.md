@@ -188,6 +188,20 @@ The check is only as strong as your provider's handling of forged `Authenticatio
 
 To find your provider's authserv-id, check the `Authentication-Results` header of any email in your inbox. The first field before the semicolon is the authserv-id.
 
+Mailboxes at different providers carry different authserv-ids. Set `trusted_authserv_suffix` in the `[[accounts]]` block to override the `[security]` value for that account:
+
+```toml
+[[accounts]]
+email = "work@example.com"
+password_env = "WORK_IMAP_PASSWORD"
+host = "imap.workmail.example"
+trusted_authserv_suffix = "mx.workmail.example"
+```
+
+If `[security]` sets a suffix, an account cannot switch the check off with an empty value; the configuration is rejected at startup.
+
+The suffix protects the mailbox a mail is found in, not the address in its `To` header. If only some accounts have one, a mail for a protected address that lands in an unprotected mailbox is opened without this check; the log warns about such accounts at startup.
+
 ## How It Works
 
 ```

@@ -7,6 +7,75 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-21
+
+One `trusted_authserv_suffix` applied to every account, so with mailboxes
+at two providers the login mail at one of them was rejected. Mail was also
+rejected when the provider wrote a semicolon into a comment of its
+`Authentication-Results` header, as OpenDKIM does. The parser behind this
+could in addition be made to accept a forged verdict. Upgrading is
+recommended if you set `trusted_authserv_suffix`.
+
+### Added
+- **Mailboxes at different providers can each verify DMARC/DKIM.**
+  `trusted_authserv_suffix` can be set per `[[accounts]]` block and
+  overrides the `[security]` value for that account (`load_config()` in
+  `config.py`). Before, the `[security]` suffix applied to every account,
+  so with it set to one provider, mail at a second provider with another
+  authserv-id was rejected. An empty per-account value is refused at
+  startup while `[security]` sets a suffix
+- **A startup warning names the accounts that skip DMARC/DKIM.** It appears
+  when some accounts have a suffix and others do not
+  (`warn_unverified_accounts()` in `cli.py`)
+
+### Changed
+- **`--check-provider` reports an account without a suffix as
+  `NOT CHECKED`.** Such an account counts as not conclusive
+  (`run_check_provider()` in `cli.py`)
+
+### Fixed
+- **Links were rejected when the provider's DKIM comment contained a
+  semicolon.** OpenDKIM writes
+  `dkim=pass (2048-bit key; unprotected) header.d=...`. The verdict parser
+  in `security.py` split there and lost the signing domain; `_segments()`
+  now drops comments first. A comment directly after the verdict, as in
+  `dmarc=pass(p=REJECT)`, is understood as well
+- **`--check-provider` hid an unsafe mailbox behind an inconclusive one.**
+  It exited with 2 although `SECURITY.md` promised 1. An unsafe mailbox now
+  takes precedence (`run_check_provider()` in `cli.py`)
+- **`--check-provider` reported `OK` for a probe it could not read.** It now
+  reports an error (`check_provider_probe()` in `imap.py`)
+
+### Security
+- **A sender could get a forged DMARC or DKIM pass accepted.** Up to 0.5.2,
+  sender text that a provider copied into its own `Authentication-Results`
+  header could be read as a verdict. `auth_results_of()` in `imap.py` now
+  returns the raw header value, and `_segments()` and `_passes()` in
+  `security.py` ignore verdicts in comments and quoted strings and do not
+  count a verdict that names several domains. The checks on link host, link
+  path and recipient address were not affected. A provider that copies
+  sender text without escaping it can still defeat this check; see the
+  trust boundary in `SECURITY.md`
+- **Some fail verdicts did not veto.** Unusual spacing, quoting, comments or
+  a different case of the authserv-id could hide them. `_segments()` and
+  `_claims_authserv()` in `security.py` now recognize these forms, and a
+  header with an unterminated comment or quoted string rejects the mail
+- **Mail with a bare CR or LF in its header section is skipped.** The
+  provider and Python's parser could disagree on where a header starts. The
+  log names the skipped mail (`has_bare_newline()` in `imap.py`)
+- **The provider test in `SECURITY.md` sends three forged headers instead
+  of one.** The single header missed providers that strip only their exact
+  authserv-id or only DKIM results
+
+### Upgrade notes
+- Repeat the provider test in `SECURITY.md` if you ran it before; an `OK`
+  from the single-header probe does not cover the two new headers
+- Scripts that read the exit code of `--check-provider`: 1 now takes
+  precedence over 2, and a configuration error exits with 2 instead of 1
+- A `trusted_authserv_suffix` inside an `[[accounts]]` block was ignored
+  before and now takes effect. Without one, the `[security]` value applies
+  as before
+
 ## [0.5.2] - 2026-12-17
 
 ### Security
@@ -217,7 +286,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **LaunchAgent and systemd examples** in README
 - **Security documentation** (SECURITY.md) with threat model and recommendations
 
-[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/fidpa/claude-magic-link/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/fidpa/claude-magic-link/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/fidpa/claude-magic-link/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/fidpa/claude-magic-link/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/fidpa/claude-magic-link/compare/v0.4.1...v0.5.0

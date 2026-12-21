@@ -99,14 +99,37 @@ def html_body(message: email.message.EmailMessage) -> str:
         return ''
 
 
+def has_bare_newline(header_bytes: bytes) -> bool:
+    """Whether a CR or LF stands alone in a CRLF-terminated header section.
+
+    Python's parser starts a new header after either one. A mail server
+    that does not would neither see nor strip a forged header behind it.
+    A section using LF throughout is accepted.
+    """
+    if b'\r' not in header_bytes:
+        return False
+    rest = header_bytes.replace(b'\r\n', b'')
+    return b'\r' in rest or b'\n' in rest
+
+
 def auth_results_of(message: email.message.EmailMessage) -> list[str]:
-    return [str(v) for v in (message.get_all('Authentication-Results') or [])]
+    """Return the raw Authentication-Results values.
+
+    message.get_all() would decode RFC 2047 encoded words. The header
+    quotes sender-controlled addresses, and decoding turns their harmless
+    characters into semicolons and parentheses, i.e. into forged verdicts.
+    """
+    return [
+        str(value) for name, value in message.raw_items()
+        if name.lower() == 'authentication-results'
+    ]
 
 
 class MailCandidate:
     __slots__ = (
         'age_seconds',
         'auth_results',
+        'authserv_suffix',
         'message_id',
         'sender',
         'to_addr',
@@ -121,6 +144,7 @@ class MailCandidate:
         url: str,
         age_seconds: int,
         auth_results: list[str],
+        authserv_suffix: str,
     ) -> None:
         self.message_id = message_id
         self.sender = sender
@@ -128,6 +152,9 @@ class MailCandidate:
         self.url = url
         self.age_seconds = age_seconds
         self.auth_results = auth_results
+        # Of the mailbox the mail was found in, never derived from the To
+        # header: the sender must not be able to pick the suffix.
+        self.authserv_suffix = authserv_suffix
 
 
 def check_provider_probe(account: AccountConfig, config: Config) -> tuple[str, str]:
@@ -163,6 +190,7 @@ def check_provider_probe(account: AccountConfig, config: Config) -> tuple[str, s
                 f"{account.mailbox!r} (last {PROBE_SEARCH_DAYS} days)",
             )
 
+        checked = 0
         for uid in uids:
             typ, meta = conn.uid('FETCH', uid, '(BODY.PEEK[HEADER])')
             if typ != 'OK':
@@ -170,20 +198,25 @@ def check_provider_probe(account: AccountConfig, config: Config) -> tuple[str, s
             head_part = ImapIdleWorker._find_literal(meta)
             if head_part is None:
                 continue
+            checked += 1
             header = email.message_from_bytes(head_part[1], policy=policy.default)
             if forged_pass_usable(
                 auth_results_of(header),
                 config.security.trusted_sender_domains,
-                config.security.trusted_authserv_suffix,
+                account.trusted_authserv_suffix,
             ):
                 return (
                     'unsafe',
                     f"probe {uid.decode()} still carries a usable forged "
                     f"pass for the trusted authserv-id",
                 )
+        if checked < len(uids):
+            raise IMAP4.error(
+                f"only {checked} of {len(uids)} probe(s) could be read"
+            )
         return (
             'safe',
-            f"{len(uids)} probe(s) checked, no usable forged pass survived",
+            f"{checked} probe(s) checked, no usable forged pass survived",
         )
     finally:
         with contextlib.suppress(OSError, ssl.SSLError, IMAP4.error):
@@ -340,6 +373,13 @@ class ImapIdleWorker(threading.Thread):
             )
             return None
 
+        if has_bare_newline(header_bytes):
+            logger.warning(
+                f"[imap:{self.account.email}] Skipping mail {uid!r}: bare CR "
+                f"or LF in its header section"
+            )
+            return None
+
         header = email.message_from_bytes(header_bytes, policy=policy.default)
         raw_id = header['Message-ID']
         if raw_id and self.handler.is_seen(str(raw_id).strip()):
@@ -364,6 +404,7 @@ class ImapIdleWorker(threading.Thread):
             url=url,
             age_seconds=age_seconds,
             auth_results=auth_results_of(message),
+            authserv_suffix=self.account.trusted_authserv_suffix,
         )
 
     @staticmethod
